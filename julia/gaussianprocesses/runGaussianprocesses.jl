@@ -29,7 +29,7 @@ function build_kernel(k)
 end
 
 function reference(doc)
-    GPScuderia.check_gaussian(doc, KERNELS)
+    GPScuderia.check_gaussian(doc, KERNELS; means = String[])
     p = GPScuderia.gaussian_problem(doc)
     # Inputs are d x n.
     gp = GPs.GPE(permutedims(p.X), Float64.(p.z), GPs.MeanZero(), build_kernel(doc["kernel"]), 0.5 * log(p.noise))

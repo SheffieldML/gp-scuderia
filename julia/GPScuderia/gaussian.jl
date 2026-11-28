@@ -4,13 +4,17 @@
 # normalised scale; the reported log likelihood includes the -n log s Jacobian; the predictive
 # variance includes the noise.
 
-function check_gaussian(doc, kernels, why_not = Dict{String,String}())
+function check_gaussian(doc, kernels, why_not = Dict{String,String}(); means = ["mean.constant"])
     approx = get(doc, "approximation", "ftc")
     approx == "ftc" || refuse("approximation '$approx' is not realised by this package")
     lik = doc["likelihood"]["type"]
     lik == "likelihoods.gaussian" || refuse("$lik: the package fits Gaussian noise only")
     inf = get(doc, "inference", "exact")
     inf == "exact" || refuse("inference '$inf' is not realised by this package")
+    if haskey(doc, "mean")
+        mt = doc["mean"]["type"]
+        mt in means || refuse("$mt is not realised by this package")
+    end
     haskey(doc, "mean") && haskey(doc, "normalizer") && refuse("mean and normalizer together are not in schema 0.1")
     function walk(k)
         t = k["type"]
