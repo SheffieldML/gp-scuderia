@@ -19,6 +19,22 @@
       "type": "string",
       "enum": ["laplace"]
     },
+    "integrate": {
+      "description": "Integrate over hyperparameters instead of fixing them (CIP-0007, nested Laplace). Needs inference laplace. 'target' lists the integrated parameters by path; each needs a prior in the 'priors' of its node, and the values stated in the document are only the starting point. Parameters not listed stay fixed. The result is a posterior, so a golden compares moments within tolerances, not a point value.",
+      "type": "object",
+      "required": ["method", "target"],
+      "properties": {
+        "method": { "const": "nested_laplace" },
+        "target": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^(kernel|likelihood)(\\.[a-z0-9_]+)+$" }
+        }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
     "sparse_linalg": {
       "type": "string",
       "enum": ["lq", "stable", "legacy"]
@@ -104,6 +120,10 @@
         "properties": { "approximation": { "const": "ftc" } },
         "not": { "anyOf": [ { "required": ["mean"] }, { "required": ["normalizer"] } ] }
       }
+    },
+    {
+      "if": { "required": ["integrate"] },
+      "then": { "required": ["inference"] }
     },
     {
       "if": {
@@ -260,6 +280,7 @@
       "additionalProperties": false
     },
     "prior": {
+      "description": "A prior on one parameter of its node, keyed by parameter name. prior.log_gaussian {mu, sigma}: log(theta) is Normal(mu, sigma^2), the constrained-scale convention of the integrate block.",
       "type": "object",
       "required": ["type"],
       "properties": {

@@ -1,0 +1,70 @@
+schema_version: '0.1'
+type: models.gp_regression
+input_dim: 1
+output_dim: 1
+approximation: ftc
+inference: laplace
+integrate:
+  method: nested_laplace
+  target: [kernel.period]
+kernel:
+  type: kern.rbf
+  variance: 1.0
+  lengthscale: 1.0
+  priors:
+    lengthscale: {type: prior.log_gaussian, mu: 0.0, sigma: 1.0}
+    variance: {type: prior.log_gaussian, mu: 1.0, sigma: 1.0}
+likelihood: {type: likelihoods.bernoulli, link: probit}
+data:
+  X:
+  - [-2.8346]
+  - [-2.1957]
+  - [-2.135]
+  - [-1.7793]
+  - [-1.4261]
+  - [-1.3175]
+  - [-1.1808]
+  - [-1.129]
+  - [-1.0216]
+  - [-0.5813]
+  - [-0.5448]
+  - [-0.46]
+  - [-0.279]
+  - [-0.0889]
+  - [0.0709]
+  - [0.2289]
+  - [0.2976]
+  - [1.5022]
+  - [1.5211]
+  - [1.7306]
+  - [1.9662]
+  - [2.6919]
+  - [2.7028]
+  - [2.7699]
+  - [2.8844]
+  Y:
+  - [1.0]
+  - [1.0]
+  - [1.0]
+  - [1.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [1.0]
+  - [0.0]
+  - [0.0]
+  - [1.0]
+  - [1.0]
+  - [0.0]
+  - [1.0]
+  - [1.0]
+  - [0.0]
+  - [1.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]

@@ -92,7 +92,7 @@ def features(doc):
                 extras["mean.linear_basis"].add("beyond_kernel_form")
     return {"approximations": {doc.get("approximation", "ftc"): set()}, "kernels": kernels,
             "likelihoods": {doc["likelihood"]["type"][12:]: set()},
-            "inference": {doc.get("inference", "exact"): set()}, "extras": extras}
+            "inference": {("laplace_nested" if "integrate" in doc else doc.get("inference", "exact")): set()}, "extras": extras}
 
 
 def missing(caps, doc):

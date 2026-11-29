@@ -201,6 +201,8 @@ def psi(doc):
 
 
 def from_wire(doc):
+    if "integrate" in doc:
+        raise UnsupportedByFramework("GPy adapter: a model with integrate is a posterior over models; use reference()")
     d = doc["input_dim"]
     norm, mf = _target_transform(doc)
     kern = _kern_from_wire(doc["kernel"], d)
@@ -361,8 +363,43 @@ def to_wire(m):
     return doc
 
 
+def _integrate_reference(doc, Xnew):
+    """Nested-Laplace hyperparameter integration (CIP-0007) with GPy's INLAHyperparameters.
+
+    Returns the posterior moments the golden stores: latent_mean, latent_var (law of total
+    variance over the design) and the hyperparameter means and standard deviations. GPy releases
+    before CIP-0015 have no GPy.inference.hyperparameters; they refuse.
+    """
+    try:
+        from GPy.inference.hyperparameters import INLAHyperparameters
+    except ImportError:
+        raise UnsupportedByFramework("this GPy has no GPy.inference.hyperparameters (INLA-style integration, GPy CIP-0015)")
+    if doc["kernel"].get("parts") or doc["integrate"]["method"] != "nested_laplace":
+        raise UnsupportedByFramework("GPy adapter: integrate is defined for a single kernel node in 0.1")
+    inner = {k: v for k, v in doc.items() if k != "integrate"}
+    m = from_wire(inner)
+    for path in doc["integrate"]["target"]:
+        head, name = path.split(".")
+        if head != "kernel":
+            raise UnsupportedByFramework("GPy adapter: integrate target %s (kernel parameters only)" % path)
+        pr = doc["kernel"]["priors"][name]
+        getattr(m.kern, name).set_prior(GPy.priors.LogGaussian(pr["mu"], pr["sigma"]), warning=False)
+    inla = INLAHyperparameters(m, design="grid").fit()
+    mean, var = inla.predict_noiseless(np.asarray(Xnew, float))
+    summ = inla.hyperparameter_summary()
+    hyper = {}
+    for path in doc["integrate"]["target"]:
+        name = path.split(".")[1]
+        mu, sd = next(v for k, v in summ.items() if k.endswith(name))[:2]
+        hyper[name] = {"mean": float(mu), "sd": float(sd)}
+    return {"Xnew": np.asarray(Xnew, float).tolist(), "latent_mean": np.asarray(mean).ravel().tolist(),
+            "latent_var": np.asarray(var).ravel().tolist(), "hyperparameters": hyper}
+
+
 def reference(doc, Xnew):
     """Compute log-likelihood and predictive mean/variance for doc at Xnew."""
+    if "integrate" in doc:
+        return _integrate_reference(doc, Xnew)
     Xnew = np.array(Xnew, float)
     if doc.get("mean", {}).get("type") == "mean.linear_basis" and doc["mean"]["beta"]["mode"] != "fixed":
         return _linear_basis_reference(doc, Xnew)

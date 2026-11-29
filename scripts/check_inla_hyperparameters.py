@@ -140,13 +140,52 @@ def gpy_inla(X, y, Xs, design):
     return mean.ravel(), var.ravel(), inla.hyperparameter_summary(), len(inla.weights)
 
 
+def check_golden(path, with_gpy):
+    import pathlib
+    import yaml
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    doc = yaml.safe_load(pathlib.Path(path).read_text())
+    ref_doc, tol = doc["x-reference"], doc["x-reference"]["tolerance"]
+    for k, pr in doc["kernel"]["priors"].items():
+        PRIOR[k] = (pr["mu"], pr["sigma"])
+    X, y, Xs = np.array(doc["data"]["X"]), np.array(doc["data"]["Y"]), np.array(ref_doc["Xnew"])
+    fresh = reference(X, y, Xs)
+    bad = 0
+
+    def report(label, mean, var, hyper, tm, tv, th):
+        nonlocal bad
+        dm = np.abs(np.asarray(mean) - ref_doc["latent_mean"]).max()
+        dv = np.abs(np.asarray(var) - ref_doc["latent_var"]).max()
+        dh = max(abs(hyper[k][0] - ref_doc["hyperparameters"][k]["mean"]) / ref_doc["hyperparameters"][k]["sd"] for k in hyper)
+        ok = dm <= tm and dv <= tv and dh <= th
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {label}: max|dmean|={dm:.4f} max|dvar|={dv:.4f} max hyper-mean error={dh:.3f} sd")
+
+    # the stored x-reference must be reproducible from the document's own data and priors
+    report("stored x-reference vs fresh quadrature", fresh["mean"], fresh["var"], fresh["hyper"], 1e-5, 1e-5, 1e-5)
+    if with_gpy:
+        sys.path.insert(0, str(root / "python"))
+        from gp_scuderia import gpy_adapter as A
+
+        r = A.reference(doc, Xs)
+        hyper = {k: (v["mean"], v["sd"]) for k, v in r["hyperparameters"].items()}
+        report("GPy adapter reference()", r["latent_mean"], r["latent_var"], hyper,
+               tol["latent_mean"], tol["latent_var"], tol["hyper_mean_in_sd"])
+    return int(bad > 0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gpy", action="store_true", help="also run GPy's INLAHyperparameters")
+    ap.add_argument("--golden", help="check examples/inla/*.yaml: its x-reference against a fresh reference and, with --gpy, "
+                    "against the GPy adapter's reference() under the golden's tolerances")
     ap.add_argument("--tol-mean", type=float, default=0.1)
     ap.add_argument("--tol-var", type=float, default=0.15)
     args = ap.parse_args()
 
+    if args.golden:
+        return check_golden(args.golden, args.gpy)
     X, y = make_data()
     Xs = np.linspace(-3.5, 3.5, 8)[:, None]
     ref = reference(X, y, Xs)

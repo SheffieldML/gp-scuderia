@@ -30,11 +30,11 @@ An R-INLA adapter is out of scope until a mesh or precision-matrix tag exists. R
 
 ## Acceptance Criteria
 
-- [ ] A wire-format fixture for a Laplace model with hyperparameter priors on all free parameters (priors are load-bearing in GPy CIP-0015)
-- [ ] A posterior-valued golden with tolerances from an independent reference chain
-- [ ] GPy's `INLAHyperparameters` run against it, reporting effective sample size for the importance design
-- [ ] Other frameworks refuse the tag explicitly
-- [ ] Decision recorded on whether an R-INLA adapter needs a mesh tag or can be dropped
+- [x] A wire-format fixture for a Laplace model with hyperparameter priors on all free parameters (priors are load-bearing in GPy CIP-0015)
+- [x] A posterior-valued golden with tolerances from an independent reference chain
+- [ ] GPy's `INLAHyperparameters` run against it, reporting effective sample size for the importance design (grid design done; importance ESS outstanding)
+- [x] Other frameworks refuse the tag explicitly
+- [x] Decision recorded on whether an R-INLA adapter needs a mesh tag or can be dropped
 
 ## Implementation Notes
 
@@ -62,3 +62,25 @@ Branch `cip0007-inla-comparison`. Added `scripts/check_inla_hyperparameters.py`:
 | Importance | 500 | 0.016 | 0.073 | 0.07 |
 
 This agrees with GPy's own CIP-0015 findings (CCD is coarse), now against a reference that shares no code with GPy. Not yet done: wire-format fixture, posterior-valued golden, refusals in other frameworks, R-INLA decision. BLAS threading must be set to 1 for the reference (about 100x slower otherwise).
+
+### 2026-11-29 (wire format)
+Design: not a new `inference` value. A Laplace model gains an optional `integrate` block
+(`method: nested_laplace`, `target: [kernel.lengthscale, ...]`). Each target needs a
+`prior.log_gaussian {mu, sigma}` in the `priors` of its node (log theta is Normal), and the document's
+values for targets are only a starting point. The result is a posterior, so the golden
+(`examples/inla/laplace_bernoulli_inla.yaml`) stores latent mean and variance and hyperparameter
+means and sds from the independent quadrature in `scripts/check_inla_hyperparameters.py`
+(regenerate with `scripts/make_inla_golden.py`), with tolerances 0.05 on latent moments and 0.25 sd on
+hyperparameter means. The design (grid, CCD, importance) is a property of the runner, not the model, so it is
+not on the wire. Registry capability `laplace_nested` (GPy only); schema rules and cross-field checks
+in `scripts/validate.py`; six invalid fixtures. GPy adapter `reference()` runs the grid design and agrees to
+0.010 (moments) and 0.014 sd (hyperparameter means); it refuses on GPy releases without
+`GPy.inference.hyperparameters`. GPc refuses explicitly; GPflow, GPJax, GPyTorch, GPmat and the R adapters
+already refuse non-Gaussian likelihoods.
+
+Decision on R-INLA: dropped as a comparison target for this format. Its GP route is an SPDE/GMRF mesh
+model with a sparse precision, so the dense-kernel wire model has no equivalent document. Revisit only if
+a mesh or precision tag is wanted for its own sake.
+
+Open: the importance design's effective sample size is reported by the check script's `--gpy` mode
+but not gated by the golden; the criterion stays unticked until the golden runs that design.
