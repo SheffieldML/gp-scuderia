@@ -372,6 +372,9 @@ reserved_models:
   models.bayesian_gplvm:
     native: [gpy, gpc, gpmat, gpflow, gpytorch]
     notes: "Collapsed Bayesian GP-LVM (Titsias and Lawrence 2010), diagonal q(X), standard normal prior. GPy BayesianGPLVM, GPc CBayesGplvm, GPmat vargplvm. GPflow and GPyTorch classes to be confirmed. GPJax: none."
+  models.deep_gp:
+    native: [gpc, gpytorch, gpflow]
+    notes: "Deep GP by doubly stochastic VI (CIP-0008): per-layer kernel, points inducing, linear mean map, whitened q(u), Gaussian likelihood. GPc CDeepGp (in GPc sources). GPyTorch DeepGP and GPflux layers (the gpflow entry means GPflux on GPflow) to be confirmed against the pinned versions in ci/. PyDeepGP and deepGP-matlab use the collapsed bound and are not listed."
 
 # Options a framework file may claim per type (frameworks/*.yaml). A bare name in
 # a framework's capabilities claims every option; `name: {options: [...]}` claims

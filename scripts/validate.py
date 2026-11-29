@@ -68,17 +68,59 @@ def load(path):
     return json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
 
 
+def deep_errors(doc):
+    """Shape rules for a deep GP (CIP-0008) that JSON Schema cannot state."""
+    if doc.get("type") != "models.deep_gp":
+        return []
+    X, Y, errs = doc["data"]["X"], doc["data"]["Y"], []
+    width = len(X[0])
+    if "input_dim" in doc and doc["input_dim"] != width:
+        errs.append("data.X width != input_dim")
+    if len(Y) != len(X):
+        errs.append("data.Y rows != data.X rows")
+    prev = width
+    for i, layer in enumerate(doc["layers"]):
+        tag, din, dout = f"layers[{i}]", prev, layer["output_dim"]
+        z = layer["inducing"]["z"]
+        M = len(z)
+        if any(len(r) != din for r in z):
+            errs.append(f"{tag}.inducing.z width != layer input width {din}")
+        w = layer["mean_map"]["weight"]
+        if len(w) != din or any(len(r) != dout for r in w):
+            errs.append(f"{tag}.mean_map.weight is not {din} x {dout}")
+        v = layer["variational"]
+        if len(v["q_mean"]) != M or any(len(r) != dout for r in v["q_mean"]):
+            errs.append(f"{tag}.variational.q_mean is not {M} x {dout}")
+        if len(v["q_chol"]) != dout:
+            errs.append(f"{tag}.variational.q_chol has {len(v['q_chol'])} factors, expected {dout}")
+        else:
+            for d, L in enumerate(v["q_chol"]):
+                if [len(r) for r in L] != [M] * M:
+                    errs.append(f"{tag}.variational.q_chol[{d}] is not {M} x {M}")
+                elif any(L[a][b] != 0 for a in range(M) for b in range(a + 1, M)):
+                    errs.append(f"{tag}.variational.q_chol[{d}] is not lower triangular")
+                elif any(L[a][a] <= 0 for a in range(M)):
+                    errs.append(f"{tag}.variational.q_chol[{d}] has a non-positive diagonal")
+        prev = dout
+    if len(Y[0]) != prev:
+        errs.append("data.Y width != last layer output_dim")
+    if "output_dim" in doc and doc["output_dim"] != prev:
+        errs.append("output_dim != last layer output_dim")
+    return errs
+
+
 for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent").glob("*.*"),
-                    *(root / "examples/vi").glob("*.*")]):
+                    *(root / "examples/vi").glob("*.*"), *(root / "examples/deep").glob("*.*")]):
     doc = load(path)
     errs = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
-    used = {doc["type"], doc["likelihood"]["type"], *tags(doc["kernel"])}
+    kernels = [doc["kernel"]] if "kernel" in doc else [l["kernel"] for l in doc.get("layers", [])]
+    used = {doc["type"], doc["likelihood"]["type"], *(t for k in kernels for t in tags(k))}
     unknown = used - portable - reserved_models
     for e in errs:
         print(f"FAIL {path.name}: {list(e.path)}: {e.message}"); failures += 1
     for u in sorted(unknown):
         print(f"FAIL {path.name}: type tag not in registry: {u}"); failures += 1
-    for msg in (latent_errors(doc) + vi_errors(doc)) if not errs else []:
+    for msg in (latent_errors(doc) + vi_errors(doc) + deep_errors(doc)) if not errs else []:
         print(f"FAIL {path.name}: {msg}"); failures += 1
     if "data" in doc and "inducing_inputs" in doc and "latent" not in doc:
         d = doc["input_dim"]
@@ -96,7 +138,7 @@ for path in sorted((root / "tests/invalid").glob("*.yaml")):
 
 for path in sorted((root / "tests/valid").glob("*.yaml")):
     doc = load(path)
-    errs = [e.message for e in validator.iter_errors(doc)] or latent_errors(doc) or vi_errors(doc)
+    errs = [e.message for e in validator.iter_errors(doc)] or latent_errors(doc) or vi_errors(doc) or deep_errors(doc)
     if errs:
         print(f"FAIL valid/{path.name}: {errs[0]}"); failures += 1
     else:
@@ -106,7 +148,7 @@ for path in sorted((root / "tests/invalid_crossfield").glob("*.yaml")):
     doc = load(path)
     if list(validator.iter_errors(doc)):
         print(f"FAIL {path.name}: cross-field fixture must be schema-valid"); failures += 1
-    elif not (latent_errors(doc) or vi_errors(doc)):
+    elif not (latent_errors(doc) or vi_errors(doc) or deep_errors(doc)):
         print(f"FAIL {path.name}: cross-field violation not detected"); failures += 1
     else:
         print(f"ok   invalid_crossfield/{path.name} rejected")
