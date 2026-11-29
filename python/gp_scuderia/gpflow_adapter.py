@@ -39,7 +39,16 @@ def _kern(node, d):
     raise UnsupportedByFramework("GPflow adapter: %s" % t)
 
 
+def _refuse_inference(doc):
+    inf = doc.get("inference")
+    if inf == "vi":
+        raise UnsupportedByFramework("inference vi goes through vi_reference (the runner contract has no elbo result yet)")
+    if inf is not None:
+        raise UnsupportedByFramework("inference %s is not realised by GPflow" % inf)
+
+
 def from_wire(doc):
+    _refuse_inference(doc)
     if "active_dims" in str(doc["kernel"]) and "coregionalize" in str(doc["kernel"]):
         raise UnsupportedByFramework("kern.coregionalize with mixed noise is not realised by GPflow GPR")
     approx = check_single_output_ftc_or(doc, ("ftc", "dtcvar"))
@@ -71,6 +80,55 @@ def _params(k, node, path, out):
         return
     for name in LEAF_PARAMS[node["type"]]:
         out["%s.%s" % (path, name)] = k.lengthscales if name == "lengthscale" else k.variance
+
+
+def _exact_probit(f):
+    """Phi(f). GPflow's default probit link is (1 - 2e-3) Phi(f) + 1e-3, which is not the wire format."""
+    return 0.5 * (1.0 + tf.math.erf(f / np.sqrt(2.0)))
+
+
+def vi_from_wire(doc):
+    """SVGP at the stored q (CIP-0001). The wire format carries no K_uu jitter, so callers run
+    the model under vi_jitter()."""
+    if doc.get("inference") != "vi":
+        raise UnsupportedByFramework("vi_from_wire needs inference: vi")
+    if doc.get("approximation") != "dtcvar":
+        raise UnsupportedByFramework("vi with approximation %s: GPflow's full variational GP (VGP) is "
+                                     "whitened only, so only dtcvar (SVGP) is realised" % doc.get("approximation"))
+    v = doc["variational"]
+    if v["whiten"]:
+        raise UnsupportedByFramework("whiten: true depends on how K_uu is factorised and jittered; "
+                                     "no convention is stated yet")
+    lik = doc["likelihood"]
+    if lik["type"] == "likelihoods.gaussian":
+        likelihood = gpflow.likelihoods.Gaussian(lik["variance"])
+    elif lik["type"] == "likelihoods.bernoulli":
+        likelihood = gpflow.likelihoods.Bernoulli(invlink=_exact_probit)
+    else:
+        raise UnsupportedByFramework("vi with %s" % lik["type"])
+    kern = _kern(doc["kernel"], doc["input_dim"])
+    Z = np.array(doc["inducing_inputs"], float)
+    return gpflow.models.SVGP(kern, likelihood, gpflow.inducing_variables.InducingPoints(Z), whiten=False,
+                              q_mu=np.array(v["q_mean"], float)[:, None],
+                              q_sqrt=np.array(v["q_chol"], float)[None])
+
+
+def vi_jitter():
+    return gpflow.config.as_context(gpflow.config.Config(jitter=1e-10))
+
+
+def vi_reference(doc, Xnew):
+    """{elbo, Xnew, mean, var, latent_mean} at the stored q: the bound and the predictive moments
+    of y (and of f). Nothing is optimised."""
+    m = vi_from_wire(doc)
+    Xn = np.array(Xnew, float)
+    data = (tf.constant(np.array(doc["data"]["X"], float)), tf.constant(np.array(doc["data"]["Y"], float)))
+    with vi_jitter():
+        elbo = m.elbo(data)
+        mean, var = m.predict_y(tf.constant(Xn))
+        fmean, _ = m.predict_f(tf.constant(Xn))
+    return {"elbo": float(elbo), "Xnew": Xn.tolist(), "mean": mean.numpy().ravel().tolist(),
+            "var": var.numpy().ravel().tolist(), "latent_mean": fmean.numpy().ravel().tolist()}
 
 
 def gradient(doc):
