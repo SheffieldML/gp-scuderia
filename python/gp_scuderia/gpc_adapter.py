@@ -2,10 +2,28 @@
 from ._common import UnsupportedByFramework
 
 
+def _deep_reference(doc, Xnew):
+    """A models.deep_gp document (CIP-0008): the bound is the ELBO, which GPc's objective reports negated."""
+    from gpc import interchange as I
+    from ._common import UnsupportedByFramework
+    def has_linear(k):
+        return k["type"] == "kern.linear" or any(has_linear(q) for q in k.get("parts", []))
+    if any(has_linear(layer["kernel"]) for layer in doc["layers"]):
+        raise UnsupportedByFramework("the GPc interchange reader has no kern.linear yet")
+    out = I.reference(I.from_wire(doc), Xnew)
+    out["elbo"] = out.pop("log_likelihood")
+    return out
+
+
 def reference(doc, Xnew):
     from gpc import interchange as I
     from ._common import UnsupportedByFramework
     from .kernel_form import kernel_form, NotKernelForm
+    if doc.get("type") == "models.deep_gp":
+        return _deep_reference(doc, Xnew)
+    if doc.get("inference") == "vi":
+        # the single-layer reader has no variational model (CIP-0001 goldens); GPc refuses rather than errors
+        raise UnsupportedByFramework("the GPc interchange reader has no inference: vi for %s" % doc.get("type"))
     if doc.get("mean", {}).get("type") == "mean.linear_basis":
         # GPc has a constant mean and bias and linear kernels only. A realisable Gaussian
         # prior on the coefficients is rewritten as an exact kernel; anything else raises

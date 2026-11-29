@@ -68,7 +68,9 @@ check(B.golden_in_tier({}, "pr") and not B.golden_in_tier({}, "deep"), "a main g
 
 gpc = F.load_frameworks()["gpc"]
 doc = {"x-requires": {"models": ["deep_gp"]}}
-check(B.model_gaps(gpc, doc) == ["deep_gp"], "gpc, which does not declare deep_gp, has a gap for a deep golden")
+undeclared = {k: v for k, v in gpc.items() if k != "models"}
+check(B.model_gaps(undeclared, doc) == ["deep_gp"], "a framework that does not declare deep_gp has a gap for a deep golden")
+check(B.model_gaps(gpc, doc) == [], "gpc declares deep_gp, so it has no gap for a deep golden")
 check(B.model_gaps({"models": ["deep_gp"]}, doc) == [], "a framework declaring deep_gp has no gap")
 check(B.model_gaps(gpc, {}) == [], "a golden with no requires has no model gap")
 

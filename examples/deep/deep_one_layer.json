@@ -1,0 +1,175 @@
+{
+  "schema_version": "0.1",
+  "type": "models.deep_gp",
+  "input_dim": 2,
+  "output_dim": 1,
+  "inference": "vi",
+  "layers": [
+    {
+      "kernel": {
+        "type": "kern.add",
+        "parts": [
+          {
+            "type": "kern.rbf",
+            "variance": 2.0,
+            "lengthscale": [
+              0.8,
+              1.5
+            ],
+            "ARD": true
+          },
+          {
+            "type": "kern.bias",
+            "variance": 0.5
+          }
+        ]
+      },
+      "inducing": {
+        "family": "points",
+        "z": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.5
+          ],
+          [
+            -1.0,
+            1.0
+          ]
+        ]
+      },
+      "mean_map": {
+        "type": "mean.linear",
+        "weight": [
+          [
+            0.0
+          ],
+          [
+            0.0
+          ]
+        ]
+      },
+      "variational": {
+        "family": "variational.gaussian",
+        "whiten": true,
+        "q_mean": [
+          [
+            0.2850916407318704
+          ],
+          [
+            0.2807238860517932
+          ],
+          [
+            0.08378845435584023
+          ]
+        ],
+        "q_chol": [
+          [
+            [
+              0.12367268083322648,
+              0.0,
+              0.0
+            ],
+            [
+              -0.06613546935193487,
+              0.12369649945526337,
+              0.0
+            ],
+            [
+              -0.08703394357928948,
+              -0.004046112815318331,
+              0.15525254812718936
+            ]
+          ]
+        ]
+      },
+      "output_dim": 1
+    }
+  ],
+  "likelihood": {
+    "type": "likelihoods.gaussian",
+    "variance": 0.05
+  },
+  "monte_carlo": {
+    "num_samples": 1,
+    "seed": 0
+  },
+  "data": {
+    "X": [
+      [
+        -1.5,
+        0.2
+      ],
+      [
+        -0.5,
+        0.9
+      ],
+      [
+        0.1,
+        -0.3
+      ],
+      [
+        0.9,
+        0.6
+      ],
+      [
+        1.4,
+        1.1
+      ]
+    ],
+    "Y": [
+      [
+        0.12
+      ],
+      [
+        0.55
+      ],
+      [
+        0.31
+      ],
+      [
+        0.78
+      ],
+      [
+        0.4
+      ]
+    ]
+  },
+  "x-reference": {
+    "elbo": -24.553466803235636,
+    "Xnew": [
+      [
+        -1.0,
+        0.0
+      ],
+      [
+        0.5,
+        0.5
+      ],
+      [
+        2.0,
+        1.5
+      ]
+    ],
+    "mean": [
+      0.29985459071640896,
+      0.5790621995330341,
+      0.3139957759891273
+    ],
+    "var": [
+      0.7251971523343581,
+      0.27740856200715286,
+      1.9015677659573835
+    ],
+    "oracle": "GPy collapsed dtcvar (examples/dtcvar_ard_data.yaml)",
+    "tolerance": {
+      "elbo": 0.0001,
+      "mean": 1e-07,
+      "var": 1e-05
+    },
+    "x-note": "One layer, so there is no Monte Carlo term. q is the optimum of the whitened bound for these hyperparameters, so the ELBO and predictive equal the collapsed sparse GP (asserted at generation)."
+  }
+}

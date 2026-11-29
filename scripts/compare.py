@@ -36,7 +36,8 @@ def main():
     framework = frameworks[fw]
     rn = framework["runners"][0]
     extra = {}
-    paths = sorted((root / "examples").glob("*.yaml")) + sorted((root / "examples/vi").glob("*.yaml"))
+    paths = sorted((root / "examples").glob("*.yaml")) + sorted((root / "examples/vi").glob("*.yaml")) \
+        + sorted((root / "examples/deep").glob("*.yaml"))
     tasks = [{"name": p.stem, "golden": str(p.with_suffix(".json"))} for p in paths]
     raw = launch(fw, rn, tasks, extra)
     expected_refusals = set()
