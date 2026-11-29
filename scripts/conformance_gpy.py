@@ -24,28 +24,31 @@ def raises(f, exc, label):
     except exc as e:
         check(True, "raises %s (%s)" % (label, e))
 
+print("oracle jitter on this GPy:", A.oracle_jitter())
 for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_matern52",
              "ftc_standardize", "dtcvar_mean_constant", "ftc_icm", "ftc_lcm",
              "laplace_bernoulli", "laplace_poisson", "ftc_linear_fixed", "ftc_linear_intercept_fixed"]:
     doc = load(root / "examples" / (name + ".yaml"))
     ref = doc["x-reference"]; tol = ref["tolerance"]
-    m = A.from_wire(doc)
-    r = A.reference(doc, ref["Xnew"])
-    # Laplace mode-finding is iterative, so BLAS differences move results by ~1e-8; use the golden's
-    # own tolerance there and stay tight for the closed-form cases.
-    lt, mt = (tol["log_likelihood"], tol["mean"]) if name.startswith(("laplace", "ftc_linear")) else (1e-9, 1e-9)
-    check(abs(r["log_likelihood"] - ref["log_likelihood"]) <= lt
-          and np.abs(np.array(r["mean"]) - ref["mean"]).max() <= mt,
-          "%s reproduces its own x-reference" % name)
-    back = A.to_wire(m)
-    same = all(back[k] == doc[k] for k in
-               ("schema_version", "type", "input_dim", "output_dim", "approximation",
-                "kernel", "likelihood", "data") + (("inference",) if "inference" in doc else ()) + (("inducing_inputs",) if "inducing_inputs" in doc else ()))
-    check(same, "%s round trips through to_wire exactly" % name)
-    errs = list(validator.iter_errors(back))
-    check(not errs, "%s to_wire output validates against the schema" % name)
-    m2 = A.from_wire(back)
-    check(abs(m2.log_likelihood() - m.log_likelihood()) < 1e-12, "%s rebuilt model has the same log likelihood" % name)
+    # The golden's own jitters (x-reference.oracle_jitter) apply to every model built below.
+    with A.convention(ref.get("oracle_jitter")):
+        m = A.from_wire(doc)
+        r = A.reference(doc, ref["Xnew"])
+        # Laplace mode-finding is iterative, so BLAS differences move results by ~1e-8; use the golden's
+        # own tolerance there and stay tight for the closed-form cases.
+        lt, mt = (tol["log_likelihood"], tol["mean"]) if name.startswith(("laplace", "ftc_linear")) else (1e-9, 1e-9)
+        check(abs(r["log_likelihood"] - ref["log_likelihood"]) <= lt
+              and np.abs(np.array(r["mean"]) - ref["mean"]).max() <= mt,
+              "%s reproduces its own x-reference" % name)
+        back = A.to_wire(m)
+        same = all(back[k] == doc[k] for k in
+                   ("schema_version", "type", "input_dim", "output_dim", "approximation",
+                    "kernel", "likelihood", "data") + (("inference",) if "inference" in doc else ()) + (("inducing_inputs",) if "inducing_inputs" in doc else ()))
+        check(same, "%s round trips through to_wire exactly" % name)
+        errs = list(validator.iter_errors(back))
+        check(not errs, "%s to_wire output validates against the schema" % name)
+        m2 = A.from_wire(back)
+        check(abs(m2.log_likelihood() - m.log_likelihood()) < 1e-12, "%s rebuilt model has the same log likelihood" % name)
 
 # Estimated-beta modes (CIP-0009): no GPy model realises them, so only reference() is exercised.
 for name in ["ftc_linear_profiled", "ftc_linear_flat_prior", "ftc_linear_gaussian_prior", "ftc_linear_gaussian_prior_diag", "ftc_linear_quadratic_profiled"]:

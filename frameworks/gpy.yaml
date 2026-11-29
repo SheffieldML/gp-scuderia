@@ -11,6 +11,6 @@ capabilities:   # the oracle: reproduces every golden
   approximations: [ftc, dtc, dtcvar, fitc, pitc]
   kernels: [rbf, matern32, matern52, coregionalize, white, bias, linear, add, prod]
   likelihoods: [gaussian, mixed_gaussian, bernoulli, poisson]
-  inference: [exact, laplace]
+  inference: [exact, laplace, laplace_nested]   # laplace_nested needs GPy with GPy.inference.hyperparameters (unreleased); the adapter refuses without it
   extras: [mean.constant, mean.linear_basis, normalizer.center, normalizer.standardize]
 operations: [gradient, bound, psi]      # gradient: CIP-0005; bound and psi: CIP-0006

@@ -43,12 +43,41 @@ def latent_errors(doc):
     return errs
 
 
+def integrate_errors(doc):
+    """Cross-field rules for `integrate` (CIP-0007): every target resolves to a positive parameter
+    of a kernel or likelihood node and has a prior.log_gaussian on that node."""
+    if "integrate" not in doc:
+        return []
+    errs = []
+    for path in doc["integrate"]["target"]:
+        parts = path.split(".")
+        node = doc
+        # kernel.parts.0.variance: walk dicts by key and 'parts' lists by index
+        for i, p in enumerate(parts[:-1]):
+            try:
+                node = node[int(p)] if isinstance(node, list) else node[p]
+            except (KeyError, IndexError, ValueError):
+                errs.append("integrate.target %s: no such node" % path); break
+        else:
+            name = parts[-1]
+            if name not in node:
+                errs.append("integrate.target %s: no such parameter" % path)
+            elif not isinstance(node[name], (int, float)):
+                errs.append("integrate.target %s: only scalar parameters can be integrated" % path)
+            pr = node.get("priors", {}).get(name)
+            if pr is None:
+                errs.append("integrate.target %s: no prior on the parameter" % path)
+            elif pr["type"] != "prior.log_gaussian" or not {"mu", "sigma"} <= set(pr) or pr["sigma"] <= 0:
+                errs.append("integrate.target %s: prior must be prior.log_gaussian with mu and sigma > 0" % path)
+    return errs
+
+
 def load(path):
     text = path.read_text()
     return json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
 
 
-for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent").glob("*.*")]):
+for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent").glob("*.*"), *(root / "examples/inla").glob("*.*")]):
     doc = load(path)
     errs = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
     used = {doc["type"], doc["likelihood"]["type"], *tags(doc["kernel"])}
@@ -57,7 +86,7 @@ for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent"
         print(f"FAIL {path.name}: {list(e.path)}: {e.message}"); failures += 1
     for u in sorted(unknown):
         print(f"FAIL {path.name}: type tag not in registry: {u}"); failures += 1
-    for msg in latent_errors(doc) if not errs else []:
+    for msg in (latent_errors(doc) + integrate_errors(doc)) if not errs else []:
         print(f"FAIL {path.name}: {msg}"); failures += 1
     if "data" in doc and "inducing_inputs" in doc and "latent" not in doc:
         d = doc["input_dim"]
@@ -85,7 +114,7 @@ for path in sorted((root / "tests/invalid_crossfield").glob("*.yaml")):
     doc = load(path)
     if list(validator.iter_errors(doc)):
         print(f"FAIL {path.name}: cross-field fixture must be schema-valid"); failures += 1
-    elif not latent_errors(doc):
+    elif not (latent_errors(doc) or integrate_errors(doc)):
         print(f"FAIL {path.name}: cross-field violation not detected"); failures += 1
     else:
         print(f"ok   invalid_crossfield/{path.name} rejected")
