@@ -4,6 +4,7 @@ GPy is the independent oracle for the numerical fixtures: wire parameters are
 GPy-natural (positive, untransformed), so this adapter does no unit conversion.
 """
 import contextlib
+import functools
 import inspect
 import numpy as np
 import GPy
@@ -171,6 +172,19 @@ def convention(jitter):
         _CONVENTION.update(saved)
 
 
+def _golden_convention(fn):
+    """Run an entry point under the convention its document records (x-reference.oracle_jitter).
+
+    The process runner (gp_scuderia.run) and the references pass the golden itself, so every benchmark
+    and comparison rebuilds the oracle with the jitters that golden was made with. A document without
+    the record, such as one whose x-reference has been removed, gets GPy's defaults."""
+    @functools.wraps(fn)
+    def wrapper(doc, *args, **kwargs):
+        with convention((doc.get("x-reference") or {}).get("oracle_jitter")):
+            return fn(doc, *args, **kwargs)
+    return wrapper
+
+
 def oracle_jitter():
     """The jitters the installed GPy applies by default, for a golden's x-reference.oracle_jitter."""
     saved = dict(_CONVENTION)
@@ -246,6 +260,7 @@ def _kl(doc):
     return float(0.5 * np.sum(mu ** 2 + S - np.log(S) - 1.0))   # KL(q(X) || N(0, I))
 
 
+@_golden_convention
 def bound(doc):
     """Collapsed bound without KL, and the KL term. GPy folds -KL into log_likelihood, so we add it back."""
     m = _latent_from_wire(doc)
@@ -253,6 +268,7 @@ def bound(doc):
     return {"bound_without_kl": float(np.asarray(m.log_likelihood()).ravel()[0]) + kl, "kl": kl}
 
 
+@_golden_convention
 def psi(doc):
     """psi0 (n), psi1 (n x m), psi2 (m x m, summed over n) from GPy's own kernel statistics."""
     m = _latent_from_wire(doc)
@@ -455,6 +471,7 @@ def _integrate_reference(doc, Xnew):
             "latent_var": np.asarray(var).ravel().tolist(), "hyperparameters": hyper}
 
 
+@_golden_convention
 def reference(doc, Xnew):
     """Compute log-likelihood and predictive mean/variance for doc at Xnew."""
     if "integrate" in doc:
@@ -539,6 +556,7 @@ def _kern_gradients(k, node, path, out):
         out["%s.%s" % (path, name)] = g.tolist() if isinstance(node[name], list) else float(g[0])
 
 
+@_golden_convention
 def gradient(doc):
     """The oracle: analytic dLL/d(wire parameter) from GPy, keyed by wire path (see params.py)."""
     from .params import wire_paths
@@ -569,6 +587,7 @@ def _objective(doc):
     return r["bound_without_kl"] - r["kl"]
 
 
+@_golden_convention
 def gradient_fd(doc, rel_step=1e-6):
     """Central differences of this adapter's own log likelihood; independent of the analytic gradient."""
     from .params import wire_paths, perturbed
