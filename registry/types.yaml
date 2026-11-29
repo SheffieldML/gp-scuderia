@@ -357,7 +357,7 @@ approximations:
 # (as found on 2026-11-26); everything else raises UnsupportedByFramework.
 reserved_inference:
   ep:    {native: [gpy, gpc],                   notes: "Expectation propagation; GPc and GPy both implement it."}
-  vi:    {native: [gpflow, gpjax, gpytorch, gpy], notes: "Stores variational.{family,whiten,inducing_inputs,q_mean,q_chol}. GPy via core.SVGP, to be confirmed."}
+  vi:    {native: [gpflow, gpjax, gpytorch, gpy], notes: "Stores variational.{family,whiten,q_mean,q_chol}; the inducing inputs stay at top level (approximation + inducing_inputs). Schema accepts it from 2026-11-29. GPflow, GPyTorch and GPJax each reproduce the whiten: false goldens (ELBO and predictive moments); the move into types is pending review. GPy via core.SVGP, to be confirmed."}
   mcmc:  {native: [gpflow, gpjax, gpy],          notes: "Stores prior and mcmc.samples. GPy via its HMC sampler, to be confirmed."}
   # Not an `inference` value: a Laplace model with an `integrate` block (method nested_laplace). Declared
   # here so a framework can claim or refuse it as a capability. Goldens live in examples/inla/.
@@ -375,6 +375,9 @@ reserved_models:
   models.bayesian_gplvm:
     native: [gpy, gpc, gpmat, gpflow, gpytorch]
     notes: "Collapsed Bayesian GP-LVM (Titsias and Lawrence 2010), diagonal q(X), standard normal prior. GPy BayesianGPLVM, GPc CBayesGplvm, GPmat vargplvm. GPflow and GPyTorch classes to be confirmed. GPJax: none."
+  models.deep_gp:
+    native: [gpc, gpytorch, gpflow]
+    notes: "Deep GP by doubly stochastic VI (CIP-0008): per-layer kernel, points inducing, linear mean map, whitened q(u), Gaussian likelihood. GPc CDeepGp (in GPc sources). GPyTorch DeepGP and GPflux layers (the gpflow entry means GPflux on GPflow) to be confirmed against the pinned versions in ci/. PyDeepGP and deepGP-matlab use the collapsed bound and are not listed."
 
 # Options a framework file may claim per type (frameworks/*.yaml). A bare name in
 # a framework's capabilities claims every option; `name: {options: [...]}` claims

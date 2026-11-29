@@ -42,6 +42,9 @@ def _kern(node, d):
 
 
 def from_wire(doc):
+    if doc.get("inference") is not None:
+        raise UnsupportedByFramework("inference %s: this entry point is exact-only%s" % (
+            doc["inference"], " (reference handles vi)" if doc["inference"] == "vi" else ""))
     approx = check_single_output_ftc_or(doc, ("ftc", "dtcvar"))
     X = jnp.array(doc["data"]["X"], dtype=jnp.float64)
     y = jnp.array(transformed_Y(doc), dtype=jnp.float64).reshape(-1, 1)
@@ -57,7 +60,70 @@ def from_wire(doc):
     return post, D, None
 
 
+class _ExactProbit(gpx.likelihoods.Bernoulli):
+    """GPJax's inv_probit squeezes the probability into [1e-3, 1 - 1e-3] (as GPflow's default does),
+    which moves the golden's ELBO; the wire format means the exact probit."""
+
+    def link_function(self, f):
+        import numpyro.distributions as npd
+        from jax.scipy.special import ndtr
+        return npd.Bernoulli(probs=ndtr(f))
+
+
+VI_JITTER = 1e-10      # the wire format carries no K_uu jitter; match the GPflow reference
+
+
+def vi_from_wire(doc):
+    """Non-whitened VariationalGaussian at the stored q (CIP-0001)."""
+    if doc.get("inference") != "vi":
+        raise UnsupportedByFramework("vi_from_wire needs inference: vi")
+    if doc.get("approximation") != "dtcvar":
+        raise UnsupportedByFramework("vi with approximation %s: only dtcvar (inducing points) is realised"
+                                     % doc.get("approximation"))
+    v = doc["variational"]
+    if v["whiten"]:
+        raise UnsupportedByFramework("whiten: true depends on how K_uu is factorised and jittered; "
+                                     "no convention is stated yet")
+    lt = doc["likelihood"]["type"]
+    if lt == "likelihoods.gaussian":
+        lik = gpx.likelihoods.Gaussian(
+            obs_stddev=jnp.sqrt(jnp.asarray(doc["likelihood"]["variance"], dtype=jnp.float64)))
+    elif lt == "likelihoods.bernoulli":
+        lik = _ExactProbit()
+    else:
+        raise UnsupportedByFramework("vi with %s" % lt)
+    prior = gpx.gps.Prior(mean_function=gpx.mean_functions.Zero(),
+                          kernel=_kern(doc["kernel"], doc["input_dim"]), jitter=VI_JITTER)
+    D = gpx.Dataset(X=jnp.array(doc["data"]["X"], dtype=jnp.float64),
+                    y=jnp.array(doc["data"]["Y"], dtype=jnp.float64).reshape(-1, 1))
+    q = gpx.variational_families.VariationalGaussian(
+        model=prior * lik, inducing_inputs=jnp.array(doc["inducing_inputs"], dtype=jnp.float64),
+        variational_mean=jnp.array(v["q_mean"], dtype=jnp.float64).reshape(-1, 1),
+        variational_root_covariance=jnp.array(v["q_chol"], dtype=jnp.float64))
+    return q, D
+
+
+def vi_reference(doc, Xnew):
+    """{elbo, Xnew, mean, var, latent_mean} at the stored q; nothing is optimised."""
+    from scipy.stats import norm
+    q, D = vi_from_wire(doc)
+    Xn = jnp.array(Xnew, dtype=jnp.float64)
+    elbo = float(gpx.objectives.elbo(q, D))
+    f = q.predict(Xn, D)
+    fm = np.asarray(f.mean).ravel()
+    fv = np.asarray(jnp.diag(f.covariance_matrix))
+    if doc["likelihood"]["type"] == "likelihoods.bernoulli":
+        p = norm.cdf(fm / np.sqrt(1.0 + fv))
+        mean, var = p, p * (1.0 - p)
+    else:
+        mean, var = fm, fv + float(doc["likelihood"]["variance"])
+    return {"elbo": elbo, "Xnew": np.asarray(Xn).tolist(), "mean": mean.tolist(), "var": var.tolist(),
+            "latent_mean": fm.tolist()}
+
+
 def reference(doc, Xnew):
+    if doc.get("inference") == "vi":
+        return vi_reference(doc, Xnew)
     post, D, q = from_wire(doc)
     Xn = jnp.array(Xnew, dtype=jnp.float64)
     if q is None:

@@ -2,6 +2,9 @@ function out = gpmlReference(doc, mode)
 % Fit nothing, optimise nothing: evaluate the wire model with GPML and predict at x-reference.Xnew.
 % Returns a struct with log_likelihood, mean, var (and latent_mean, latent_var for non-Gaussian).
 % Raises gpscuderia:unsupported for anything GPML does not realise.
+if ~any(strcmp(doc.type, {'models.gp_regression', 'models.sparse_gp_regression', 'models.gp'}))
+  error('gpscuderia:unsupported', '%s is not realised by GPML', doc.type);
+end
 X = doc.data.X; Y = doc.data.Y; Xs = doc.x_reference.Xnew;
 if size(Y, 2) ~= 1, error('gpscuderia:unsupported', 'multi-output is not realised by GPML'); end
 if ~isfield(doc, 'inference'), inference = 'none'; else inference = doc.inference; end

@@ -1,0 +1,58 @@
+name: deep
+# The deep tier of the benchmark suite (CIP-0008): deep GP goldens, run only here and never on
+# pull requests. Only frameworks whose file declares `models: [deep_gp]` take part, so the matrix
+# is empty until a framework passes the reduction check. An empty matrix skips the framework jobs.
+on:
+  schedule:
+    - cron: "17 4 * * 0"   # weekly, Sunday early morning, offset from benchmarks-scheduled
+  workflow_dispatch:
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install pyyaml
+      - id: m
+        run: python scripts/ci_matrix.py --latest --models deep_gp --github-output
+
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r ci/pinned-gpy.txt
+      - run: python scripts/benchmarks.py generate --out deep-data --tier deep
+      - uses: actions/upload-artifact@v4
+        with: {name: deep-data, path: deep-data}
+
+  frameworks:
+    needs: [matrix, generate]
+    # An empty matrix ({"include":[]}) is an error in GitHub Actions, so the job is skipped instead.
+    if: needs.matrix.outputs.matrix != '{"include":[]}'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    continue-on-error: ${{ matrix.mode == 'latest' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Deep runners are python only for now
+        if: matrix.kind != 'python'
+        run: |
+          echo "deep runner kind '${{ matrix.kind }}' for ${{ matrix.framework }} has no deep workflow yet" >&2
+          exit 1
+      - run: pip install -r ${{ matrix.install }}
+      - uses: actions/download-artifact@v4
+        with: {name: deep-data, path: deep-data}
+      - run: python scripts/benchmarks.py run ${{ matrix.framework }} --data deep-data --mode ${{ matrix.mode }} --tier deep --json results/deep-${{ matrix.framework }}-${{ matrix.mode }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "deep-results-${{ matrix.framework }}-${{ matrix.mode }}", path: results}

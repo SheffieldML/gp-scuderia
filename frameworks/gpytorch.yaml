@@ -8,10 +8,12 @@ runners:
 ci:
   modes: [pinned, latest]     # latest runs on the weekly schedule only
   unsupported_check: true      # dtc and pitc are refused, not substituted
+models: [deep_gp]             # CIP-0008: whitened sparse layers, frozen hidden noise for multi-layer
 capabilities:
-  approximations: [ftc]                # sparse bounds are not exact here
+  # dtcvar with no options: only the variational (SVGP) use, never the collapsed Titsias bound
+  approximations: [ftc, {dtcvar: {options: []}}]
   kernels: [rbf, matern32, matern52, bias, linear, add, prod]   # no white: noise lives in the likelihood
-  likelihoods: [gaussian]
-  inference: [exact]
+  likelihoods: [gaussian, bernoulli]   # bernoulli only with inference: vi
+  inference: [exact, vi]
   extras: [mean.constant, normalizer.center, normalizer.standardize]
 operations: [gradient]      # d log-likelihood / d wire hyperparameter, CIP-0005

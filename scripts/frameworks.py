@@ -60,24 +60,45 @@ def load_frameworks(directory=None, registry=None):
                     bad = opts - set(options.get(FAMILIES[fam] + name, []))
                     if bad:
                         raise ValueError("%s: unknown options %s for %s" % (p.name, sorted(bad), name))
+        # Model types the framework implements beyond the capability families (CIP-0008: `models: [deep_gp]`,
+        # declared only after the reduction check passes). Each must be a registry model type.
+        for m in d.get("models", []):
+            if "models." + m not in registry.get("reserved_models", {}):
+                raise ValueError("%s: '%s' is not a registry model type" % (p.name, m))
+        # `models` is its own family: a deep GP is a model type, not a kernel or approximation (CIP-0008).
+        caps["models"] = {m: None for m in d.get("models", [])}
         d["_caps"] = caps
         fws[d["name"]] = d
     return fws
 
 
-def features(doc):
-    """What a golden exercises, as {family: {name: set(options)}}."""
+def _kernel_features(kernel, input_dim):
     kernels = {}
 
     def walk(k):
         opts = kernels.setdefault(k["type"][5:], set())
         if k.get("ARD"):
             opts.add("ard")
-        if doc.get("input_dim", 1) > 1 and k["type"] in ("kern.rbf", "kern.matern32", "kern.matern52"):
+        if input_dim > 1 and k["type"] in ("kern.rbf", "kern.matern32", "kern.matern52"):
             opts.add("multi_input")
         for part in k.get("parts", []):
             walk(part)
-    walk(doc["kernel"])
+    walk(kernel)
+    return kernels
+
+
+def features(doc):
+    """What a golden exercises, as {family: {name: set(options)}}."""
+    if doc.get("type") == "models.deep_gp":
+        # A deep GP is claimed as a model type. Its layers' kernels and its likelihood are features too;
+        # it has no top-level kernel, approximation or inference family (CIP-0008).
+        kernels = {}
+        for layer in doc["layers"]:
+            for name, opts in _kernel_features(layer["kernel"], doc["input_dim"]).items():
+                kernels.setdefault(name, set()).update(opts)
+        return {"models": {"deep_gp": set()}, "kernels": kernels,
+                "likelihoods": {doc["likelihood"]["type"][12:]: set()}, "extras": {}}
+    kernels = _kernel_features(doc["kernel"], doc.get("input_dim", 1))
     extras = {doc[k]["type"]: set() for k in ("mean", "normalizer") if k in doc}
     if doc.get("mean", {}).get("type") == "mean.linear_basis":
         mode = doc["mean"]["beta"]["mode"]
@@ -90,7 +111,11 @@ def features(doc):
                 kf.kernel_form(doc)
             except kf.NotKernelForm:
                 extras["mean.linear_basis"].add("beyond_kernel_form")
-    return {"approximations": {doc.get("approximation", "ftc"): set()}, "kernels": kernels,
+    # `collapsed` marks a sparse bound that is not a variational one: a framework can claim dtcvar
+    # for inference: vi alone (GPyTorch has SVGP but no collapsed bound) by declaring it with no options.
+    approx = doc.get("approximation", "ftc")
+    collapsed = {"collapsed"} if approx in ("dtc", "dtcvar", "fitc", "pitc") and doc.get("inference") != "vi" else set()
+    return {"approximations": {approx: collapsed}, "kernels": kernels,
             "likelihoods": {doc["likelihood"]["type"][12:]: set()},
             "inference": {("laplace_nested" if "integrate" in doc else doc.get("inference", "exact")): set()}, "extras": extras}
 

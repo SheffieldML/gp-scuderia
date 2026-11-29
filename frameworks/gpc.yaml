@@ -6,6 +6,7 @@ runners:
     versions: [gpc, numpy]
 ci:
   job: gpc                     # bespoke job: C++ build, CLI and Python package
+models: [deep_gp]              # CIP-0008: declared after the one-layer reduction check (examples/deep/deep_one_layer.yaml) passed
 capabilities:
   approximations: [ftc, dtc, dtcvar, fitc, pitc]
   kernels: [rbf, matern32, matern52, coregionalize, white, bias, add, prod]   # CInterchange has no kern.linear reader yet (GPc has CLinKern)

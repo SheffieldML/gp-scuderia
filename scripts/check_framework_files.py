@@ -8,7 +8,8 @@ import frameworks as F
 
 root = F.root
 fws = F.load_frameworks()
-goldens = {p.stem: yaml.safe_load(p.read_text()) for p in sorted((root / "examples").glob("*.yaml"))}
+goldens = {p.stem: yaml.safe_load(p.read_text())
+           for p in sorted((root / "examples").glob("*.yaml")) + sorted((root / "examples/vi").glob("*.yaml"))}
 snap = yaml.safe_load((root / "tests/expected_refusals.yaml").read_text())
 bad = 0
 

@@ -36,7 +36,8 @@ def main():
     framework = frameworks[fw]
     rn = framework["runners"][0]
     extra = {}
-    paths = sorted((root / "examples").glob("*.yaml"))
+    paths = sorted((root / "examples").glob("*.yaml")) + sorted((root / "examples/vi").glob("*.yaml")) \
+        + sorted((root / "examples/deep").glob("*.yaml"))
     tasks = [{"name": p.stem, "golden": str(p.with_suffix(".json"))} for p in paths]
     raw = launch(fw, rn, tasks, extra)
     expected_refusals = set()
@@ -55,14 +56,19 @@ def main():
                 raise UnsupportedByFramework(g["refused"])
             if "error" in g:
                 raise RuntimeError(g["error"])
-            dev = {"log_likelihood": abs(g["log_likelihood"] - ref["log_likelihood"]),
-                   "mean": float(np.abs(np.array(g["mean"]) - ref["mean"]).max()),
-                   "var": float(np.abs(np.array(g["var"]) - ref["var"]).max())}
-            if "latent_mean" in ref and "latent_mean" in g:
-                dev["latent_mean"] = float(np.abs(np.array(g["latent_mean"]) - ref["latent_mean"]).max())
-                dev["latent_var"] = float(np.abs(np.array(g["latent_var"]) - ref["latent_var"]).max())
-            lim = {"log_likelihood": tol["log_likelihood"], "mean": tol["mean"], "var": tol["var"],
-                   "latent_mean": tol["mean"], "latent_var": tol["var"]}
+            # the bound is log_likelihood, or elbo for a variational golden (CIP-0001)
+            bound = "elbo" if "elbo" in ref else "log_likelihood"
+            dev = {bound: abs(g[bound] - ref[bound])}
+            lim = {bound: tol[bound]}
+            # a golden may carry only the bound (CIP-0008 check 3: predictive is Monte Carlo, check 4)
+            if "mean" in ref:
+                dev["mean"] = float(np.abs(np.array(g["mean"]) - ref["mean"]).max())
+                dev["var"] = float(np.abs(np.array(g["var"]) - ref["var"]).max())
+                lim.update({"mean": tol["mean"], "var": tol["var"]})
+            for k in ("latent_mean", "latent_var"):
+                if k in ref and k in g:
+                    dev[k] = float(np.abs(np.array(g[k]) - ref[k]).max())
+                    lim[k] = tol.get(k, tol.get("mean" if k == "latent_mean" else "var"))
             rec.update(deviation=dev, tolerance={k: lim[k] for k in dev},
                        status="match" if all(dev[k] <= lim[k] for k in dev) else "mismatch")
         except UnsupportedByFramework as e:

@@ -11,7 +11,7 @@ ci:
 capabilities:
   approximations: [ftc, dtcvar]        # adapter has no exact FITC
   kernels: [rbf, matern32, matern52, white, bias, linear, add, prod]
-  likelihoods: [gaussian]
-  inference: [exact]
+  likelihoods: [gaussian, bernoulli]   # bernoulli only with inference: vi
+  inference: [exact, vi]
   extras: [mean.constant, normalizer.center, normalizer.standardize]
 operations: [gradient]      # d log-likelihood / d wire hyperparameter, CIP-0005

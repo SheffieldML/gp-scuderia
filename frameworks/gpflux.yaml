@@ -1,0 +1,16 @@
+name: gpflux
+runners:
+  - id: python
+    kind: python
+    entry: gp_scuderia.gpflux_adapter:reference
+    install: {pinned: ci/pinned-gpflux.txt, latest: ci/latest-gpflux.txt}
+    versions: [gpflux, gpflow, tensorflow, numpy]
+ci:
+  modes: [pinned, latest]     # latest runs on the weekly schedule only
+  unsupported_check: true      # every non-deep document is refused, so dtc and pitc are too
+models: [deep_gp]              # CIP-0008: GPflux is a deep-GP layer library; it realises nothing else
+capabilities:
+  # Only the deep route is claimed. Approximations, inference and extras are not declared, so an ordinary
+  # GP golden (ftc, exact, mean or normaliser features) is refused rather than run through a layer it lacks.
+  kernels: [rbf, bias, add]    # the deep layers' kernels (SharedIndependent over GPflow kernels)
+  likelihoods: [gaussian]

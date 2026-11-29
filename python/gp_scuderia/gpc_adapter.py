@@ -2,10 +2,38 @@
 from ._common import UnsupportedByFramework
 
 
+def _deep_reference(doc, Xnew):
+    """A models.deep_gp document (CIP-0008): the bound is the ELBO, which GPc's objective reports negated."""
+    from gpc import interchange as I
+    from ._common import UnsupportedByFramework
+    def has_linear(k):
+        return k["type"] == "kern.linear" or any(has_linear(q) for q in k.get("parts", []))
+    if any(has_linear(layer["kernel"]) for layer in doc["layers"]):
+        raise UnsupportedByFramework("the GPc interchange reader has no kern.linear yet")
+    import numpy as np
+    model = I.from_wire(doc)
+    ref = doc.get("x-reference", {})
+    if "frozen_eps" in ref:
+        # CIP-0008 check 3: the hidden-layer noise is fixed, so the bound is deterministic
+        model.set_frozen_eps(np.asarray(ref["frozen_eps"], dtype=float).reshape(-1, 1))
+    out = I.reference(model, Xnew)
+    out["elbo"] = out.pop("log_likelihood")
+    if "frozen_eps" in ref:
+        # the predictive draws its own samples (check 4); only the bound is reported under frozen noise
+        out.pop("mean", None)
+        out.pop("var", None)
+    return out
+
+
 def reference(doc, Xnew):
     from gpc import interchange as I
     from ._common import UnsupportedByFramework
     from .kernel_form import kernel_form, NotKernelForm
+    if doc.get("type") == "models.deep_gp":
+        return _deep_reference(doc, Xnew)
+    if doc.get("inference") == "vi":
+        # the single-layer reader has no variational model (CIP-0001 goldens); GPc refuses rather than errors
+        raise UnsupportedByFramework("the GPc interchange reader has no inference: vi for %s" % doc.get("type"))
     if "integrate" in doc:
         raise UnsupportedByFramework("GPc fits hyperparameters by optimisation; it has no hyperparameter integration")
     if doc.get("mean", {}).get("type") == "mean.linear_basis":

@@ -4,7 +4,7 @@
   "title": "SheffieldML GP model interchange",
   "description": "Draft 0.1 — YAML primary; this schema validates the shared tree. Framework-neutral: parameters are natural, positive and untransformed. Extension fields must be prefixed x-.",
   "type": "object",
-  "required": ["schema_version", "type", "kernel", "likelihood"],
+  "required": ["schema_version", "type", "likelihood"],
   "properties": {
     "schema_version": { "type": "string", "const": "0.1" },
     "type": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$" },
@@ -15,10 +15,11 @@
       "enum": ["ftc", "dtc", "dtcvar", "fitc", "pitc"]
     },
     "inference": {
-      "description": "Approximate inference for a non-Gaussian likelihood. Required for them, forbidden for Gaussian ones (which are exact). Only laplace is defined in 0.1; ep is reserved.",
+      "description": "Approximate inference. Required for non-Gaussian likelihoods. Gaussian likelihoods are exact, so only vi is allowed for them (the uncollapsed bound, which cross-checks the collapsed one). laplace and vi are defined in 0.1; ep and mcmc are reserved.",
       "type": "string",
-      "enum": ["laplace"]
+      "enum": ["laplace", "vi"]
     },
+    "variational": { "$ref": "#/$defs/variationalNode" },
     "integrate": {
       "description": "Integrate over hyperparameters instead of fixing them (CIP-0007, nested Laplace). Needs inference laplace. 'target' lists the integrated parameters by path; each needs a prior in the 'priors' of its node, and the values stated in the document are only the starting point. Parameters not listed stay fixed. The result is a posterior, so a golden compares moments within tolerances, not a point value.",
       "type": "object",
@@ -45,6 +46,13 @@
     "normalizer": { "$ref": "#/$defs/normalizerNode" },
     "likelihood": { "$ref": "#/$defs/likelihoodNode" },
     "latent": { "$ref": "#/$defs/latentNode" },
+    "layers": {
+      "description": "Deep GP only (CIP-0008): the layers, input layer first. The top-level kernel is absent; each layer carries its own.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/deepLayerNode" }
+    },
+    "monte_carlo": { "$ref": "#/$defs/monteCarloNode" },
     "data": {
       "type": "object",
       "required": ["Y"],
@@ -113,13 +121,30 @@
     },
     {
       "if": { "properties": { "likelihood": { "properties": { "type": { "enum": ["likelihoods.gaussian", "likelihoods.mixed_gaussian"] } } } } },
-      "then": { "not": { "required": ["inference"] } },
+      "then": { "properties": { "inference": { "const": "vi" } } },
       "else": {
-        "description": "Non-Gaussian likelihoods need an inference tag, a full GP (no sparse approximation), and no mean or normalizer in 0.1.",
+        "description": "Non-Gaussian likelihoods need an inference tag and no mean or normalizer in 0.1.",
         "required": ["inference"],
-        "properties": { "approximation": { "const": "ftc" } },
         "not": { "anyOf": [ { "required": ["mean"] }, { "required": ["normalizer"] } ] }
       }
+    },
+    {
+      "if": { "required": ["inference"], "properties": { "inference": { "const": "laplace" } } },
+      "then": {
+        "description": "Laplace is a full-GP method in 0.1.",
+        "properties": { "approximation": { "const": "ftc" } },
+        "not": { "required": ["variational"] }
+      }
+    },
+    {
+      "if": { "required": ["inference"], "properties": { "inference": { "const": "vi" }, "type": { "not": { "const": "models.deep_gp" } } } },
+      "then": {
+        "description": "Variational inference (CIP-0001). ftc is the full variational GP (q over the n function values); dtcvar is SVGP (q over the inducing values). No mean or normalizer in 0.1.",
+        "required": ["variational"],
+        "properties": { "approximation": { "enum": ["ftc", "dtcvar"] } },
+        "not": { "anyOf": [ { "required": ["mean"] }, { "required": ["normalizer"] } ] }
+      },
+      "else": { "not": { "required": ["variational"] } }
     },
     {
       "if": { "required": ["integrate"] },
@@ -138,9 +163,100 @@
         "required": ["approximation"],
         "properties": { "approximation": { "enum": ["dtc", "dtcvar", "fitc", "pitc"] } }
       }
+    },
+    {
+      "description": "Deep GP (CIP-0008): a composition of GP layers, each with its own kernel, inducing points, linear mean map and whitened q(u). Its bound is doubly stochastic, estimated with monte_carlo; a Gaussian likelihood only in 0.1. A deep GP has no top-level kernel, approximation, inducing_inputs, variational, mean, normalizer, latent or sparse_linalg. Every other model needs a kernel.",
+      "if": { "properties": { "type": { "const": "models.deep_gp" } }, "required": ["type"] },
+      "then": {
+        "required": ["inference", "layers", "monte_carlo", "data"],
+        "properties": {
+          "inference": { "const": "vi" },
+          "likelihood": { "properties": { "type": { "const": "likelihoods.gaussian" } } },
+          "data": { "required": ["X", "Y"] }
+        },
+        "not": {
+          "anyOf": [
+            { "required": ["kernel"] }, { "required": ["approximation"] },
+            { "required": ["inducing_inputs"] }, { "required": ["variational"] },
+            { "required": ["mean"] }, { "required": ["normalizer"] },
+            { "required": ["latent"] }, { "required": ["sparse_linalg"] }
+          ]
+        }
+      },
+      "else": { "required": ["kernel"] }
     }
   ],
   "$defs": {
+    "deepLayerNode": {
+      "description": "One GP layer of a deep GP (CIP-0008). The layer reads its input of width equal to the previous layer's output_dim (the data width for the first layer) and produces output_dim independent GPs sharing the kernel. The inducing family is points only in 0.1.",
+      "type": "object",
+      "required": ["kernel", "inducing", "mean_map", "variational", "output_dim"],
+      "properties": {
+        "kernel": { "$ref": "#/$defs/kernelNode" },
+        "inducing": {
+          "type": "object",
+          "required": ["family", "z"],
+          "properties": {
+            "family": { "const": "points" },
+            "z": { "$ref": "#/$defs/matrix" }
+          },
+          "patternProperties": { "^x-": {} },
+          "additionalProperties": false
+        },
+        "mean_map": {
+          "description": "Fixed linear mean map: the layer's mean function is x weight. weight is input width x output_dim (an identity or PCA projection in practice). Explicit, because the same layers with different maps are different models.",
+          "type": "object",
+          "required": ["type", "weight"],
+          "properties": {
+            "type": { "const": "mean.linear" },
+            "weight": { "$ref": "#/$defs/matrix" }
+          },
+          "patternProperties": { "^x-": {} },
+          "additionalProperties": false
+        },
+        "variational": { "$ref": "#/$defs/deepVariationalNode" },
+        "output_dim": { "type": "integer", "minimum": 1 }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+    "deepVariationalNode": {
+      "description": "The stored whitened q(u) of one deep GP layer. q_mean is inducing count x output_dim (one column per output); q_chol holds output_dim lower-triangular factors, covariance L_d L_d^T for output d. Sizes are checked by validate.py.",
+      "type": "object",
+      "required": ["family", "whiten", "q_mean", "q_chol"],
+      "properties": {
+        "family": { "const": "variational.gaussian" },
+        "whiten": { "type": "boolean" },
+        "q_mean": { "$ref": "#/$defs/matrix" },
+        "q_chol": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/matrix" } }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+    "monteCarloNode": {
+      "description": "Monte Carlo settings for the doubly stochastic bound (CIP-0008). The seed makes one document reproduce one estimate within a framework. It does not make two frameworks draw the same samples: cross-framework checks use stated Monte Carlo error.",
+      "type": "object",
+      "required": ["num_samples", "seed"],
+      "properties": {
+        "num_samples": { "type": "integer", "minimum": 1 },
+        "seed": { "type": "integer", "minimum": 0 }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+    "variationalNode": {
+      "description": "The stored Gaussian q. q_mean has one entry per variational point (inducing points for dtcvar, data points for ftc); q_chol is the lower-triangular factor, covariance L L^T (GPflow q_sqrt). With whiten, q is over v where u = K_uu^{1/2} v. Single output in 0.1. Sizes are checked by validate.py.",
+      "type": "object",
+      "required": ["family", "whiten", "q_mean", "q_chol"],
+      "properties": {
+        "family": { "const": "variational.gaussian" },
+        "whiten": { "type": "boolean" },
+        "q_mean": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+        "q_chol": { "$ref": "#/$defs/matrix" }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
     "meanNode": {
       "description": "Prior mean on the original target scale. Absent means zero. Exclusive with normalizer in 0.1.",
       "type": "object",

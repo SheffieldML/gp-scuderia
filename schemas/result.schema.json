@@ -26,12 +26,14 @@
           {
             "type": "object",
             "required": [
-              "log_likelihood",
               "mean",
               "var"
             ],
             "properties": {
               "log_likelihood": {
+                "type": "number"
+              },
+              "elbo": {
                 "type": "number"
               },
               "mean": {
@@ -87,7 +89,20 @@
                   ]
                 }
               }
-            }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "log_likelihood"
+                ]
+              },
+              {
+                "required": [
+                  "elbo"
+                ]
+              }
+            ],
+            "description": "An exact or collapsed model reports log_likelihood; a variational model (inference: vi, CIP-0001) reports elbo at the stored q instead. Additive to contract /3: runners that never see a vi document never emit elbo."
           },
           {
             "type": "object",
@@ -104,6 +119,11 @@
                 {
                   "required": [
                     "log_likelihood"
+                  ]
+                },
+                {
+                  "required": [
+                    "elbo"
                   ]
                 }
               ]
@@ -144,6 +164,11 @@
                   "required": [
                     "log_likelihood"
                   ]
+                },
+                {
+                  "required": [
+                    "elbo"
+                  ]
                 }
               ]
             },
@@ -182,6 +207,11 @@
                 {
                   "required": [
                     "log_likelihood"
+                  ]
+                },
+                {
+                  "required": [
+                    "elbo"
                   ]
                 }
               ]

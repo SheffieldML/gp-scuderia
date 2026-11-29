@@ -1,0 +1,70 @@
+# Rejected by the schema: inducing family is points only in 0.1.
+schema_version: '0.1'
+type: models.deep_gp
+input_dim: 2
+output_dim: 1
+inference: vi
+layers:
+- kernel: {type: kern.rbf, variance: 1.0, lengthscale: 1.0}
+  inducing:
+    family: weightspace
+    z:
+    - [-0.5, -0.5]
+    - [0.0, 0.0]
+    - [0.5, 0.5]
+  mean_map:
+    type: mean.linear
+    weight:
+    - [1.0, 0.0]
+    - [0.0, 1.0]
+  variational:
+    family: variational.gaussian
+    whiten: true
+    q_mean:
+    - [0.1, -0.2]
+    - [0.0, 0.3]
+    - [-0.1, 0.2]
+    q_chol:
+    - &id001
+      - [1.0, 0.0, 0.0]
+      - [0.2, 0.9, 0.0]
+      - [-0.1, 0.3, 0.8]
+    - *id001
+  output_dim: 2
+- kernel: {type: kern.rbf, variance: 1.0, lengthscale: 1.0}
+  inducing:
+    family: points
+    z:
+    - [-0.4, 0.2]
+    - [0.1, -0.3]
+    - [0.6, 0.5]
+  mean_map:
+    type: mean.linear
+    weight:
+    - [0.5]
+    - [-0.5]
+  variational:
+    family: variational.gaussian
+    whiten: true
+    q_mean:
+    - [0.2]
+    - [-0.1]
+    - [0.05]
+    q_chol:
+    - *id001
+  output_dim: 1
+likelihood: {type: likelihoods.gaussian, variance: 0.1}
+monte_carlo: {num_samples: 10, seed: 3}
+data:
+  X:
+  - [0.1, 0.2]
+  - [0.4, -0.3]
+  - [-0.5, 0.6]
+  - [0.7, 0.1]
+  - [-0.2, -0.8]
+  Y:
+  - [0.3]
+  - [-0.1]
+  - [0.5]
+  - [0.2]
+  - [-0.4]
