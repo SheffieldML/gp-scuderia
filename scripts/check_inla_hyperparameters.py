@@ -137,7 +137,7 @@ def gpy_inla(X, y, Xs, design):
                     inference_method=GPy.inference.latent_function_inference.Laplace())
     inla = INLAHyperparameters(m, design=design).fit()
     mean, var = inla.predict_noiseless(Xs)
-    return mean.ravel(), var.ravel(), inla.hyperparameter_summary(), len(inla.weights)
+    return mean.ravel(), var.ravel(), inla.hyperparameter_summary(), len(inla.weights), inla.effective_sample_size
 
 
 def check_golden(path, with_gpy):
@@ -203,13 +203,13 @@ def main():
 
     bad = 0
     for design in ("grid", "ccd", "importance"):
-        mean, var, summ, n = gpy_inla(X, y, Xs, design)
+        mean, var, summ, n, ess = gpy_inla(X, y, Xs, design)
         dm, dv = np.abs(mean - ref["mean"]).max(), np.abs(var - ref["var"]).max()
         dh = max(abs(next(v for n, v in summ.items() if n.endswith(k))[0] - ref["hyper"][k][0]) / ref["hyper"][k][1] for k in ref["hyper"])
         # CCD is a documented coarse design (GPy CIP-0015): report it, gate only grid and importance
         gated = design != "ccd"
         ok = dm <= args.tol_mean and dv <= args.tol_var
-        print(f"{'ok  ' if ok or not gated else 'FAIL'} gpy {design:10s} n={n:4d} max|dmean|={dm:.3f} "
+        print(f"{'ok  ' if ok or not gated else 'FAIL'} gpy {design:10s} n={n:4d} ess={ess:6.1f} max|dmean|={dm:.3f} "
               f"max|dvar|={dv:.3f} max hyper-mean error={dh:.2f} sd{'' if gated else '  (not gated)'}")
         bad += gated and not ok
     return int(bad > 0)
