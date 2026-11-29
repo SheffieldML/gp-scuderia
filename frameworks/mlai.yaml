@@ -1,0 +1,16 @@
+name: mlai
+runners:
+  - id: python
+    kind: python
+    entry: gp_scuderia.mlai_adapter:reference
+    install: {pinned: ci/pinned-mlai.txt, latest: ci/latest-mlai.txt}
+    versions: [mlai, numpy, scipy]
+ci:
+  modes: [pinned, latest]
+  unsupported_check: true
+capabilities:
+  approximations: [ftc, dtc, dtcvar]
+  kernels: [rbf, matern32, matern52, bias, linear, add, prod]
+  likelihoods: [gaussian]
+  inference: [exact]
+  extras: [mean.constant, normalizer.center, normalizer.standardize]

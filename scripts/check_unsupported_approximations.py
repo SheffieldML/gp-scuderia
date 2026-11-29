@@ -11,10 +11,16 @@ sys.path.insert(0, str(root / "python"))
 from gp_scuderia import load
 from gp_scuderia._common import UnsupportedByFramework
 
+fw = load(root / "frameworks" / ("%s.yaml" % sys.argv[1]))
+# Entries are bare names or {name: {options: [...]}}; a framework that declares no
+# approximations at all (GPflux, deep route only) has none.
+supported = {x if isinstance(x, str) else next(iter(x)) for x in fw["capabilities"].get("approximations", [])}
 A = importlib.import_module("gp_scuderia.%s_adapter" % sys.argv[1])
 base = load(root / "examples" / "fitc_matern52.yaml")
 bad = 0
 for tag in ("dtc", "pitc"):
+    if tag in supported:
+        continue
     doc = copy.deepcopy(base); doc["approximation"] = tag
     try:
         A.reference(doc, doc["x-reference"]["Xnew"])
