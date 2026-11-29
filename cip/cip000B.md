@@ -3,7 +3,7 @@ author: "Neil Lawrence"
 created: "2026-11-29"
 id: "000B"
 last_updated: "2026-11-29"
-status: "Proposed"
+status: "Accepted"
 compressed: false
 related_requirements: []
 related_cips: ["0003", "0007"]
@@ -21,7 +21,7 @@ title: "Tolerance framework for GP conformance and posterior comparisons"
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted
+- [x] Accepted
 - [ ] In Progress
 - [ ] Implemented
 - [ ] Closed

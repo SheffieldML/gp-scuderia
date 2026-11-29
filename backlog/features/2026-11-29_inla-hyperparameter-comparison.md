@@ -105,4 +105,4 @@ Not done: the golden does not gate the importance design. A sample-size sweep on
 | 2000 | 1574.0 | 0.0167 | 0.1891 | 0.084 | 17.1s |
 | 5000 | 2552.3 | 0.0110 | 0.0525 | 0.020 | 46.7s |
 
-Even at 5000 draws (ESS 2552, ~47s), the tail latent-variance error is still 0.0525, and intermediate sample sizes fluctuate up to 0.21 because of heavy-tailed importance weights on the second moment. Gating stochastic estimators under a fixed deterministic tolerance is the wrong tool; see CIP-000B (Proposed) for a structured tolerance framework modeled on `~/lawrennd/qig-code/tests/tolerance_framework.py`.
+Even at 5000 draws (ESS 2552, ~47s), the tail latent-variance error is still 0.0525, and intermediate sample sizes fluctuate up to 0.21 because of heavy-tailed importance weights on the second moment. Gating stochastic estimators under a fixed deterministic tolerance is the wrong tool; see CIP-000B (Accepted) for a structured tolerance framework modeled on `~/lawrennd/qig-code/tests/tolerance_framework.py`.
