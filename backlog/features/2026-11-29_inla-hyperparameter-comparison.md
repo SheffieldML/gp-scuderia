@@ -96,6 +96,13 @@ It does not meet the latent-variance tolerance (0.05): the largest error, 0.073,
 variance is 2.29. The other seven test inputs have variance errors between 0.003 and 0.050. ESS is 376 of 500 draws, well above the GPy warning threshold of 20, so this
 is not a degenerate proposal. The miss is at the tails, not from sampling noise on the central moments.
 
-Not done: the golden does not gate the importance design. Options are to widen the latent-variance tolerance for the importance design
-only (with the reason recorded in the golden), raise `--n-samples`, or keep the design out of the gate. This needs a decision before the
-golden gates it; the grid design already passes.
+Not done: the golden does not gate the importance design. A sample-size sweep on the golden (`n_samples` = 500, 1000, 2000, 5000) gave:
+
+| `n_samples` | ESS | Latent mean error | Latent variance error | Hyperparameter error (sd) | Runtime |
+|---|---|---|---|---|---|
+| 500 | 376.1 | 0.0157 | 0.0735 | 0.070 | 4.9s |
+| 1000 | 647.9 | 0.0264 | 0.2125 | 0.076 | 9.5s |
+| 2000 | 1574.0 | 0.0167 | 0.1891 | 0.084 | 17.1s |
+| 5000 | 2552.3 | 0.0110 | 0.0525 | 0.020 | 46.7s |
+
+Even at 5000 draws (ESS 2552, ~47s), the tail latent-variance error is still 0.0525, and intermediate sample sizes fluctuate up to 0.21 because of heavy-tailed importance weights on the second moment. Gating stochastic estimators under a fixed deterministic tolerance is the wrong tool; see CIP-000B (Proposed) for a structured tolerance framework modeled on `~/lawrennd/qig-code/tests/tolerance_framework.py`.
