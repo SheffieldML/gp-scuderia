@@ -1,1 +1,1 @@
-mlai
+mlai @ git+https://github.com/lawrennd/mlai.git@main

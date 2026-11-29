@@ -1,1 +1,1 @@
-mlai==0.1.3
+mlai @ git+https://github.com/lawrennd/mlai.git@8ab216b8f372b5f5b1d805c56d9bc3d9152a5337
