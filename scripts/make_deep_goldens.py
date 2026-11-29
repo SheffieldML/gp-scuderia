@@ -111,7 +111,8 @@ doc = {
         "mean": src["x-reference"]["mean"],
         "var": src["x-reference"]["var"],
         "oracle": "GPy collapsed dtcvar (examples/dtcvar_ard_data.yaml)",
-        "tolerance": {"elbo": 1e-4, "mean": 1e-7, "var": 1e-5},
+        # CIP-000B category B (deterministic sparse bound): atol + rtol * |elbo| = 1e-8 + 1e-6 * 24.55 = 2.46e-5
+        "tolerance": {"elbo": 2.5e-5, "mean": 1e-7, "var": 1e-5},
         "x-note": "One layer, so there is no Monte Carlo term. q is the optimum of the whitened bound for these "
                   "hyperparameters, so the ELBO and predictive equal the collapsed sparse GP (asserted at generation).",
     },

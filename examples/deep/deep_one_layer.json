@@ -166,7 +166,7 @@
     ],
     "oracle": "GPy collapsed dtcvar (examples/dtcvar_ard_data.yaml)",
     "tolerance": {
-      "elbo": 0.0001,
+      "elbo": 2.5e-05,
       "mean": 1e-07,
       "var": 1e-05
     },
