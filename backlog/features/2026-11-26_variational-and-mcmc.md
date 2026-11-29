@@ -1,12 +1,12 @@
 ---
 id: "2026-11-26_variational-and-mcmc"
 title: "Variational and MCMC approximations in the wire format"
-status: "Proposed"
-priority: "Medium"
+status: "In Progress"
+priority: "High"
 created: "2026-11-26"
-last_updated: "2026-11-26"
+last_updated: "2026-11-29"
 category: "features"
-related_cips: ["0001"]
+related_cips: ["0001", "0008"]
 owner: "Neil Lawrence"
 dependencies: []
 tags:
@@ -39,3 +39,6 @@ Implement the design in CIP-0001 ("Variational and MCMC approximations"): `infer
 ### 2026-11-26
 
 Design written into CIP-0001 and tags reserved in the registry. No schema change yet.
+
+### 2026-11-29
+Raised to High and In Progress: CIP-0008 (deep GP tier) depends on the `vi` half. Read the CIP-0001 design. The `vi` and `mcmc` halves are independent: `vi` needs a GPflow oracle and an ELBO golden, `mcmc` needs an independent chain and statistical tolerances. The deep GP chain needs only `vi` (single layer), so the plan is to do `vi` first (schema, `vi_gaussian_z_equals_x` as the deterministic gate, then `vi_bernoulli`) and leave `mcmc` until after. Nothing implemented yet; the next step is the schema change and the `vi_gaussian_z_equals_x` golden, which needs `.venv-gpflow` from `ci/pinned-gpflow.txt`.
