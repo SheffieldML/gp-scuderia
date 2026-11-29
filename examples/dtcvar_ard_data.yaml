@@ -39,4 +39,5 @@ x-reference:
   mean: [0.29985459071640896, 0.5790621995330341, 0.3139957759891273]
   var: [0.7251971523343581, 0.27740856200715286, 1.9015677659573835]
   oracle: GPy
+  oracle_jitter: {exact: 1.0e-08, vardtc_kuu: 1.0e-08, fitc_kuu: 1.0e-06}
   tolerance: {log_likelihood: 0.0001, mean: 1.0e-07, var: 1.0e-05}

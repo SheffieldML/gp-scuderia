@@ -374,7 +374,8 @@ def generate(out, tier=None):
             if "tiers" in case:
                 doc["x-tiers"] = case["tiers"]
             ref = gpy_adapter.reference(doc, Xnew)
-            ref.update(oracle="GPy", oracle_features=gpy_adapter.FEATURES, tolerance=bench["tolerance"])
+            ref.update(oracle="GPy", oracle_features=gpy_adapter.FEATURES, oracle_jitter=gpy_adapter.oracle_jitter(),
+                       tolerance=bench["tolerance"])
             if bench.get("kind") == "gradient":
                 ref["gradient"], ref["gradient_fd_maxrel"] = oracle_gradient(doc, Xnew)
             doc["x-reference"] = ref

@@ -3,6 +3,7 @@
 GPy is the independent oracle for the numerical fixtures: wire parameters are
 GPy-natural (positive, untransformed), so this adapter does no unit conversion.
 """
+import contextlib
 import inspect
 import numpy as np
 import GPy
@@ -137,29 +138,87 @@ def _accepts(cls, name):
 
 
 # What the installed GPy can be told, so the oracle follows the document rather than GPy's historical
-# numerical guards. Recorded in every golden (x-reference.oracle_features); benchmarks use it to decide
-# which `known` mismatches still apply. Older GPy releases lack these options and keep the guards.
+# numerical guards. Benchmark goldens record it (x-reference.oracle_features), and benchmarks use it to
+# decide which `known` mismatches still apply. Older GPy releases lack these options and keep the guards.
 FEATURES = sorted(f for f, ok in {
     "exact_jitter": _accepts(_LIF.ExactGaussianInference, "jitter"),
     "kuu_jitter": _accepts(_LIF.VarDTC, "const_jitter"),
 }.items() if ok)
 
+# GPy 1.13.2 adds this to the noise variance in exact inference and cannot be told otherwise.
+LEGACY_EXACT_JITTER = 1e-8
+
+# Jitters requested by convention(); empty means the installed GPy's own defaults.
+_CONVENTION = {}
+
+
+@contextlib.contextmanager
+def convention(jitter):
+    """Build the oracle with the jitters a golden records in x-reference.oracle_jitter.
+
+    A golden made with GPy 1.13.2 then reproduces on any GPy release that can apply those jitters.
+    None (a golden without the record) leaves the defaults in place.
+    """
+    if not jitter:
+        yield
+        return
+    saved = dict(_CONVENTION)
+    _CONVENTION.update(jitter)
+    try:
+        yield
+    finally:
+        _CONVENTION.clear()
+        _CONVENTION.update(saved)
+
+
+def oracle_jitter():
+    """The jitters the installed GPy applies by default, for a golden's x-reference.oracle_jitter."""
+    saved = dict(_CONVENTION)
+    _CONVENTION.clear()
+    try:
+        return {"exact": getattr(_exact_inference(), "jitter", LEGACY_EXACT_JITTER),
+                "vardtc_kuu": _vardtc_inference().const_jitter,
+                "fitc_kuu": _fitc_inference().const_jitter}
+    finally:
+        _CONVENTION.clear()
+        _CONVENTION.update(saved)
+
 
 def _exact_inference():
-    """Exact Gaussian inference with no jitter on the noise variance, where GPy allows it."""
-    return _LIF.ExactGaussianInference(jitter=0.0) if "exact_jitter" in FEATURES else _LIF.ExactGaussianInference()
+    """Exact Gaussian inference. The convention's noise jitter if one is set; otherwise no jitter where
+    GPy allows it (GPy 1.13.2 always adds LEGACY_EXACT_JITTER)."""
+    jitter = _CONVENTION.get("exact")
+    if "exact_jitter" in FEATURES:
+        return _LIF.ExactGaussianInference(jitter=0.0 if jitter is None else jitter)
+    if jitter not in (None, LEGACY_EXACT_JITTER):
+        raise UnsupportedByFramework(
+            "the installed GPy adds %g jitter to the noise variance and cannot be told otherwise; "
+            "the golden was made with %g" % (LEGACY_EXACT_JITTER, jitter))
+    return _LIF.ExactGaussianInference()
 
 
 KUU_JITTER = None   # set to force a Kuu jitter on every GPy release, as the GP-LVM comparison needs
 
 
 def _vardtc_inference():
-    """VarDTC with the 1e-6 Kuu jitter the other frameworks use, where GPy allows it."""
-    if KUU_JITTER is not None:
-        v = _LIF.VarDTC()
-        v.const_jitter = KUU_JITTER
-        return v
-    return _LIF.VarDTC(const_jitter=1e-6) if "kuu_jitter" in FEATURES else _LIF.VarDTC()
+    """VarDTC. Its Kuu jitter (also the precision floor) is the convention's value if one is set, else
+    KUU_JITTER, else 1e-6 where GPy has the option; GPy 1.13.2 keeps its class default."""
+    jitter = _CONVENTION.get("vardtc_kuu", KUU_JITTER)
+    if jitter is None and "kuu_jitter" in FEATURES:
+        jitter = 1e-6
+    v = _LIF.VarDTC()
+    if jitter is not None:
+        v.const_jitter = jitter
+    return v
+
+
+def _fitc_inference():
+    """FITC. Its Kuu jitter is the convention's value if one is set, else GPy's own default."""
+    f = _LIF.FITC()
+    jitter = _CONVENTION.get("fitc_kuu")
+    if jitter is not None:
+        f.const_jitter = jitter
+    return f
 
 
 def _latent_from_wire(doc):
@@ -231,7 +290,7 @@ def from_wire(doc):
         m.inference_method = _vardtc_inference()
     elif approx == "fitc":
         m = GPy.models.SparseGPRegression(X, Y, kern, Z=Z, normalizer=norm, mean_function=mf)
-        m.inference_method = GPy.inference.latent_function_inference.FITC()
+        m.inference_method = _fitc_inference()
     else:
         raise UnsupportedByFramework("GPy adapter: approximation '%s' has no golden or adapter path yet" % approx)
     m.Gaussian_noise.variance = noise
