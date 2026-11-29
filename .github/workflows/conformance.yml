@@ -27,6 +27,7 @@ jobs:
       - run: python scripts/record_check.py results/tier_checks.json tier-admission "Benchmark tiers - deep admission rule, tier membership, golden and model gaps" -- python scripts/check_tiers.py
       - run: python scripts/record_check.py results/gradient_checks.json gradient-checks "Gradient machinery - oracle against finite differences, wrong chain rule rejected, contract v1 and v2 schemas" -- python scripts/check_gradient.py
       - run: python scripts/record_check.py results/latent_ops.json latent-ops "Latent-variable operations - contract v3 schemas, psi statistics against Monte Carlo, bound collapses to dtcvar" -- python scripts/check_latent_ops.py
+      - run: python scripts/record_check.py results/inla_golden.json inla-golden "INLA golden - stored x-reference matches a fresh quadrature reference" -- python scripts/check_inla_hyperparameters.py --golden examples/inla/laplace_bernoulli_inla.yaml
       - run: python scripts/compare.py gpy --mode pinned --json results/gpy-pinned.json
       - run: python scripts/benchmarks.py generate --out bench-data --tier pr
       - run: python scripts/benchmarks.py run gpy --data bench-data --mode pinned --json results/bench-gpy-pinned.json
@@ -53,7 +54,7 @@ jobs:
   frameworks:
     # Each framework is installed fresh and run live against every golden.
     needs: [matrix, oracle]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.kind == 'r' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     continue-on-error: ${{ matrix.mode == 'latest' }}   # upstream drift is news, not a broken build
     strategy:
       fail-fast: false
@@ -68,13 +69,18 @@ jobs:
         uses: r-lib/actions/setup-r@v2
         with: {use-public-rspm: true}
       - if: matrix.kind == 'r'
+        id: rpkgs
+        # "package version" lines become pak refs "package@version"; bare names stay bare
         run: |
           pip install numpy pyyaml jsonschema
-          # CRAN has no binaries for this runner image, so packages build from source
-          sudo apt-get update && sudo apt-get install -y libuv1-dev libnlopt-dev cmake
-          mkdir -p "$HOME/rlib"
-          echo "R_LIBS_USER=$HOME/rlib" >> "$GITHUB_ENV"
-          R_LIBS_USER="$HOME/rlib" Rscript R/install.R ${{ matrix.install }}
+          refs=$(grep -v '^#' ${{ matrix.install }} | awk 'NF==2{print $1"@"$2} NF==1{print $1}' | paste -sd, -)
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+      - if: matrix.kind == 'r'
+        # pak installs Posit Package Manager binaries (with their system libraries) and caches the library
+        uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: ${{ steps.rpkgs.outputs.refs }}
+          cache-version: ${{ matrix.mode }}
       - if: matrix.kind == 'octave'
         run: |
           pip install numpy pyyaml jsonschema

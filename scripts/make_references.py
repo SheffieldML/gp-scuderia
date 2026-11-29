@@ -22,8 +22,10 @@ for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_mate
     doc.pop("x-reference", None)
     ref = gpy_adapter.reference(doc, XNEW_BY_NAME.get(name, XNEW[doc["input_dim"]]))
     ref["oracle"] = "GPy"
-    # GPmat adds 1e-6 jitter to K_uu on sparse models; GPy and GPc add none.
-    # Measured effect on the DTCVar bound is ~4e-5, hence the log-likelihood tolerance.
+    # The jitters this GPy applies, so conformance rebuilds the oracle with them on any release.
+    # The Kuu jitter matters for DTCVar: 1e-8 (GPy 1.13.2) against 1e-6 moves the bound by ~4e-5,
+    # hence the log-likelihood tolerance.
+    ref["oracle_jitter"] = gpy_adapter.oracle_jitter()
     ref["tolerance"] = {"log_likelihood": 1e-4, "mean": 1e-7, "var": 1e-5}
     if doc.get("approximation") == "fitc":
         # GPmat agrees with GPy to 1e-15 here; GPc differs by ~3e-7 on the mean

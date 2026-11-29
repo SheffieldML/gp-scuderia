@@ -109,6 +109,11 @@
       1.9015677659573835
     ],
     "oracle": "GPy",
+    "oracle_jitter": {
+      "exact": 1e-08,
+      "vardtc_kuu": 1e-08,
+      "fitc_kuu": 1e-06
+    },
     "tolerance": {
       "log_likelihood": 0.0001,
       "mean": 1e-07,

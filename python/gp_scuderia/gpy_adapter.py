@@ -3,6 +3,8 @@
 GPy is the independent oracle for the numerical fixtures: wire parameters are
 GPy-natural (positive, untransformed), so this adapter does no unit conversion.
 """
+import contextlib
+import functools
 import inspect
 import numpy as np
 import GPy
@@ -137,29 +139,100 @@ def _accepts(cls, name):
 
 
 # What the installed GPy can be told, so the oracle follows the document rather than GPy's historical
-# numerical guards. Recorded in every golden (x-reference.oracle_features); benchmarks use it to decide
-# which `known` mismatches still apply. Older GPy releases lack these options and keep the guards.
+# numerical guards. Benchmark goldens record it (x-reference.oracle_features), and benchmarks use it to
+# decide which `known` mismatches still apply. Older GPy releases lack these options and keep the guards.
 FEATURES = sorted(f for f, ok in {
     "exact_jitter": _accepts(_LIF.ExactGaussianInference, "jitter"),
     "kuu_jitter": _accepts(_LIF.VarDTC, "const_jitter"),
 }.items() if ok)
 
+# GPy 1.13.2 adds this to the noise variance in exact inference and cannot be told otherwise.
+LEGACY_EXACT_JITTER = 1e-8
+
+# Jitters requested by convention(); empty means the installed GPy's own defaults.
+_CONVENTION = {}
+
+
+@contextlib.contextmanager
+def convention(jitter):
+    """Build the oracle with the jitters a golden records in x-reference.oracle_jitter.
+
+    A golden made with GPy 1.13.2 then reproduces on any GPy release that can apply those jitters.
+    None (a golden without the record) leaves the defaults in place.
+    """
+    if not jitter:
+        yield
+        return
+    saved = dict(_CONVENTION)
+    _CONVENTION.update(jitter)
+    try:
+        yield
+    finally:
+        _CONVENTION.clear()
+        _CONVENTION.update(saved)
+
+
+def _golden_convention(fn):
+    """Run an entry point under the convention its document records (x-reference.oracle_jitter).
+
+    The process runner (gp_scuderia.run) and the references pass the golden itself, so every benchmark
+    and comparison rebuilds the oracle with the jitters that golden was made with. A document without
+    the record, such as one whose x-reference has been removed, gets GPy's defaults."""
+    @functools.wraps(fn)
+    def wrapper(doc, *args, **kwargs):
+        with convention((doc.get("x-reference") or {}).get("oracle_jitter")):
+            return fn(doc, *args, **kwargs)
+    return wrapper
+
+
+def oracle_jitter():
+    """The jitters the installed GPy applies by default, for a golden's x-reference.oracle_jitter."""
+    saved = dict(_CONVENTION)
+    _CONVENTION.clear()
+    try:
+        return {"exact": getattr(_exact_inference(), "jitter", LEGACY_EXACT_JITTER),
+                "vardtc_kuu": _vardtc_inference().const_jitter,
+                "fitc_kuu": _fitc_inference().const_jitter}
+    finally:
+        _CONVENTION.clear()
+        _CONVENTION.update(saved)
+
 
 def _exact_inference():
-    """Exact Gaussian inference with no jitter on the noise variance, where GPy allows it."""
-    return _LIF.ExactGaussianInference(jitter=0.0) if "exact_jitter" in FEATURES else _LIF.ExactGaussianInference()
+    """Exact Gaussian inference. The convention's noise jitter if one is set; otherwise no jitter where
+    GPy allows it (GPy 1.13.2 always adds LEGACY_EXACT_JITTER)."""
+    jitter = _CONVENTION.get("exact")
+    if "exact_jitter" in FEATURES:
+        return _LIF.ExactGaussianInference(jitter=0.0 if jitter is None else jitter)
+    if jitter not in (None, LEGACY_EXACT_JITTER):
+        raise UnsupportedByFramework(
+            "the installed GPy adds %g jitter to the noise variance and cannot be told otherwise; "
+            "the golden was made with %g" % (LEGACY_EXACT_JITTER, jitter))
+    return _LIF.ExactGaussianInference()
 
 
 KUU_JITTER = None   # set to force a Kuu jitter on every GPy release, as the GP-LVM comparison needs
 
 
 def _vardtc_inference():
-    """VarDTC with the 1e-6 Kuu jitter the other frameworks use, where GPy allows it."""
-    if KUU_JITTER is not None:
-        v = _LIF.VarDTC()
-        v.const_jitter = KUU_JITTER
-        return v
-    return _LIF.VarDTC(const_jitter=1e-6) if "kuu_jitter" in FEATURES else _LIF.VarDTC()
+    """VarDTC. Its Kuu jitter (also the precision floor) is the convention's value if one is set, else
+    KUU_JITTER, else 1e-6 where GPy has the option; GPy 1.13.2 keeps its class default."""
+    jitter = _CONVENTION.get("vardtc_kuu", KUU_JITTER)
+    if jitter is None and "kuu_jitter" in FEATURES:
+        jitter = 1e-6
+    v = _LIF.VarDTC()
+    if jitter is not None:
+        v.const_jitter = jitter
+    return v
+
+
+def _fitc_inference():
+    """FITC. Its Kuu jitter is the convention's value if one is set, else GPy's own default."""
+    f = _LIF.FITC()
+    jitter = _CONVENTION.get("fitc_kuu")
+    if jitter is not None:
+        f.const_jitter = jitter
+    return f
 
 
 def _latent_from_wire(doc):
@@ -187,6 +260,7 @@ def _kl(doc):
     return float(0.5 * np.sum(mu ** 2 + S - np.log(S) - 1.0))   # KL(q(X) || N(0, I))
 
 
+@_golden_convention
 def bound(doc):
     """Collapsed bound without KL, and the KL term. GPy folds -KL into log_likelihood, so we add it back."""
     m = _latent_from_wire(doc)
@@ -194,6 +268,7 @@ def bound(doc):
     return {"bound_without_kl": float(np.asarray(m.log_likelihood()).ravel()[0]) + kl, "kl": kl}
 
 
+@_golden_convention
 def psi(doc):
     """psi0 (n), psi1 (n x m), psi2 (m x m, summed over n) from GPy's own kernel statistics."""
     m = _latent_from_wire(doc)
@@ -203,6 +278,8 @@ def psi(doc):
 def from_wire(doc):
     if doc.get("inference") == "vi":
         raise UnsupportedByFramework("GPy adapter: inference vi")
+    if "integrate" in doc:
+        raise UnsupportedByFramework("GPy adapter: a model with integrate is a posterior over models; use reference()")
     d = doc["input_dim"]
     norm, mf = _target_transform(doc)
     kern = _kern_from_wire(doc["kernel"], d)
@@ -231,7 +308,7 @@ def from_wire(doc):
         m.inference_method = _vardtc_inference()
     elif approx == "fitc":
         m = GPy.models.SparseGPRegression(X, Y, kern, Z=Z, normalizer=norm, mean_function=mf)
-        m.inference_method = GPy.inference.latent_function_inference.FITC()
+        m.inference_method = _fitc_inference()
     else:
         raise UnsupportedByFramework("GPy adapter: approximation '%s' has no golden or adapter path yet" % approx)
     m.Gaussian_noise.variance = noise
@@ -363,8 +440,44 @@ def to_wire(m):
     return doc
 
 
+def _integrate_reference(doc, Xnew):
+    """Nested-Laplace hyperparameter integration (CIP-0007) with GPy's INLAHyperparameters.
+
+    Returns the posterior moments the golden stores: latent_mean, latent_var (law of total
+    variance over the design) and the hyperparameter means and standard deviations. GPy releases
+    before CIP-0015 have no GPy.inference.hyperparameters; they refuse.
+    """
+    try:
+        from GPy.inference.hyperparameters import INLAHyperparameters
+    except ImportError:
+        raise UnsupportedByFramework("this GPy has no GPy.inference.hyperparameters (INLA-style integration, GPy CIP-0015)")
+    if doc["kernel"].get("parts") or doc["integrate"]["method"] != "nested_laplace":
+        raise UnsupportedByFramework("GPy adapter: integrate is defined for a single kernel node in 0.1")
+    inner = {k: v for k, v in doc.items() if k != "integrate"}
+    m = from_wire(inner)
+    for path in doc["integrate"]["target"]:
+        head, name = path.split(".")
+        if head != "kernel":
+            raise UnsupportedByFramework("GPy adapter: integrate target %s (kernel parameters only)" % path)
+        pr = doc["kernel"]["priors"][name]
+        getattr(m.kern, name).set_prior(GPy.priors.LogGaussian(pr["mu"], pr["sigma"]), warning=False)
+    inla = INLAHyperparameters(m, design="grid").fit()
+    mean, var = inla.predict_noiseless(np.asarray(Xnew, float))
+    summ = inla.hyperparameter_summary()
+    hyper = {}
+    for path in doc["integrate"]["target"]:
+        name = path.split(".")[1]
+        mu, sd = next(v for k, v in summ.items() if k.endswith(name))[:2]
+        hyper[name] = {"mean": float(mu), "sd": float(sd)}
+    return {"Xnew": np.asarray(Xnew, float).tolist(), "latent_mean": np.asarray(mean).ravel().tolist(),
+            "latent_var": np.asarray(var).ravel().tolist(), "hyperparameters": hyper}
+
+
+@_golden_convention
 def reference(doc, Xnew):
     """Compute log-likelihood and predictive mean/variance for doc at Xnew."""
+    if "integrate" in doc:
+        return _integrate_reference(doc, Xnew)
     Xnew = np.array(Xnew, float)
     if doc.get("mean", {}).get("type") == "mean.linear_basis" and doc["mean"]["beta"]["mode"] != "fixed":
         return _linear_basis_reference(doc, Xnew)
@@ -445,6 +558,7 @@ def _kern_gradients(k, node, path, out):
         out["%s.%s" % (path, name)] = g.tolist() if isinstance(node[name], list) else float(g[0])
 
 
+@_golden_convention
 def gradient(doc):
     """The oracle: analytic dLL/d(wire parameter) from GPy, keyed by wire path (see params.py)."""
     from .params import wire_paths
@@ -475,6 +589,7 @@ def _objective(doc):
     return r["bound_without_kl"] - r["kl"]
 
 
+@_golden_convention
 def gradient_fd(doc, rel_step=1e-6):
     """Central differences of this adapter's own log likelihood; independent of the analytic gradient."""
     from .params import wire_paths, perturbed

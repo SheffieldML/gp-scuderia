@@ -34,6 +34,8 @@ def reference(doc, Xnew):
     if doc.get("inference") == "vi":
         # the single-layer reader has no variational model (CIP-0001 goldens); GPc refuses rather than errors
         raise UnsupportedByFramework("the GPc interchange reader has no inference: vi for %s" % doc.get("type"))
+    if "integrate" in doc:
+        raise UnsupportedByFramework("GPc fits hyperparameters by optimisation; it has no hyperparameter integration")
     if doc.get("mean", {}).get("type") == "mean.linear_basis":
         # GPc has a constant mean and bias and linear kernels only. A realisable Gaussian
         # prior on the coefficients is rewritten as an exact kernel; anything else raises

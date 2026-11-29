@@ -117,7 +117,7 @@ def features(doc):
     collapsed = {"collapsed"} if approx in ("dtc", "dtcvar", "fitc", "pitc") and doc.get("inference") != "vi" else set()
     return {"approximations": {approx: collapsed}, "kernels": kernels,
             "likelihoods": {doc["likelihood"]["type"][12:]: set()},
-            "inference": {doc.get("inference", "exact"): set()}, "extras": extras}
+            "inference": {("laplace_nested" if "integrate" in doc else doc.get("inference", "exact")): set()}, "extras": extras}
 
 
 def missing(caps, doc):
