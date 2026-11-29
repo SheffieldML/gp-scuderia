@@ -60,8 +60,9 @@ def verify(kind, res, exact):
 
 verify("python", compare.launch("stub", {"kind": "python", "entry": "stub_runner:reference"}, tasks, {}), exact=True)
 
-import shutil
-if shutil.which("Rscript"):
+import shutil, subprocess
+has_r = bool(shutil.which("Rscript")) and subprocess.run(["Rscript", "-e", "library(jsonlite)"], capture_output=True).returncode == 0
+if has_r:
     # The R stub reads the same goldens through jsonlite, which keeps 15 significant digits.
     ll = lambda n: repr(goldens[n]["x-reference"]["log_likelihood"])
     os.environ.update(GPSCUDERIA_STUB_CRASH=ll(crash), GPSCUDERIA_STUB_RAISE=ll(raise_), GPSCUDERIA_STUB_REFUSE=ll(refuse))
@@ -72,5 +73,5 @@ if shutil.which("Rscript"):
     compare.launch("stub", runner, clean, extra)
     check("[r] runtime recorded in the result", "r" in extra and "stub" in extra)
 else:
-    print("skip R runner check: Rscript not on PATH")
+    print("skip R runner check: Rscript or jsonlite not available")
 sys.exit(1 if bad else 0)
