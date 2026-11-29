@@ -15,10 +15,11 @@
       "enum": ["ftc", "dtc", "dtcvar", "fitc", "pitc"]
     },
     "inference": {
-      "description": "Approximate inference for a non-Gaussian likelihood. Required for them, forbidden for Gaussian ones (which are exact). Only laplace is defined in 0.1; ep is reserved.",
+      "description": "Approximate inference. Required for non-Gaussian likelihoods. Gaussian likelihoods are exact, so only vi is allowed for them (the uncollapsed bound, which cross-checks the collapsed one). laplace and vi are defined in 0.1; ep and mcmc are reserved.",
       "type": "string",
-      "enum": ["laplace"]
+      "enum": ["laplace", "vi"]
     },
+    "variational": { "$ref": "#/$defs/variationalNode" },
     "sparse_linalg": {
       "type": "string",
       "enum": ["lq", "stable", "legacy"]
@@ -97,13 +98,30 @@
     },
     {
       "if": { "properties": { "likelihood": { "properties": { "type": { "enum": ["likelihoods.gaussian", "likelihoods.mixed_gaussian"] } } } } },
-      "then": { "not": { "required": ["inference"] } },
+      "then": { "properties": { "inference": { "const": "vi" } } },
       "else": {
-        "description": "Non-Gaussian likelihoods need an inference tag, a full GP (no sparse approximation), and no mean or normalizer in 0.1.",
+        "description": "Non-Gaussian likelihoods need an inference tag and no mean or normalizer in 0.1.",
         "required": ["inference"],
-        "properties": { "approximation": { "const": "ftc" } },
         "not": { "anyOf": [ { "required": ["mean"] }, { "required": ["normalizer"] } ] }
       }
+    },
+    {
+      "if": { "required": ["inference"], "properties": { "inference": { "const": "laplace" } } },
+      "then": {
+        "description": "Laplace is a full-GP method in 0.1.",
+        "properties": { "approximation": { "const": "ftc" } },
+        "not": { "required": ["variational"] }
+      }
+    },
+    {
+      "if": { "required": ["inference"], "properties": { "inference": { "const": "vi" } } },
+      "then": {
+        "description": "Variational inference (CIP-0001). ftc is the full variational GP (q over the n function values); dtcvar is SVGP (q over the inducing values). No mean or normalizer in 0.1.",
+        "required": ["variational"],
+        "properties": { "approximation": { "enum": ["ftc", "dtcvar"] } },
+        "not": { "anyOf": [ { "required": ["mean"] }, { "required": ["normalizer"] } ] }
+      },
+      "else": { "not": { "required": ["variational"] } }
     },
     {
       "if": {
@@ -121,6 +139,19 @@
     }
   ],
   "$defs": {
+    "variationalNode": {
+      "description": "The stored Gaussian q. q_mean has one entry per variational point (inducing points for dtcvar, data points for ftc); q_chol is the lower-triangular factor, covariance L L^T (GPflow q_sqrt). With whiten, q is over v where u = K_uu^{1/2} v. Single output in 0.1. Sizes are checked by validate.py.",
+      "type": "object",
+      "required": ["family", "whiten", "q_mean", "q_chol"],
+      "properties": {
+        "family": { "const": "variational.gaussian" },
+        "whiten": { "type": "boolean" },
+        "q_mean": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+        "q_chol": { "$ref": "#/$defs/matrix" }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
     "meanNode": {
       "description": "Prior mean on the original target scale. Absent means zero. Exclusive with normalizer in 0.1.",
       "type": "object",

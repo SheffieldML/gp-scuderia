@@ -8,7 +8,7 @@ last_updated: "2026-11-29"
 category: "features"
 related_cips: ["0008"]
 owner: "Neil Lawrence"
-dependencies: ["2026-11-26_variational-and-mcmc"]
+dependencies: ["2026-11-29_vi-wire-format"]
 tags:
 - backlog
 - cip0008

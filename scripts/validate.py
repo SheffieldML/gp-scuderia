@@ -43,12 +43,33 @@ def latent_errors(doc):
     return errs
 
 
+def vi_errors(doc):
+    """Size rules for the variational block (CIP-0001) that JSON Schema cannot state."""
+    if "variational" not in doc:
+        return []
+    v, errs = doc["variational"], []
+    n = len(doc["inducing_inputs"]) if doc.get("approximation") == "dtcvar" and "inducing_inputs" in doc \
+        else len(doc.get("data", {}).get("Y", []))
+    if len(v["q_mean"]) != n:
+        errs.append("variational.q_mean length != number of variational points")
+    if [len(r) for r in v["q_chol"]] != [n] * n:
+        errs.append("variational.q_chol is not n x n")
+    elif any(v["q_chol"][i][j] != 0 for i in range(n) for j in range(i + 1, n)):
+        errs.append("variational.q_chol is not lower triangular")
+    elif any(v["q_chol"][i][i] <= 0 for i in range(n)):
+        errs.append("variational.q_chol has a non-positive diagonal")
+    if doc.get("output_dim", 1) != 1 or any(len(r) != 1 for r in doc.get("data", {}).get("Y", [])):
+        errs.append("variational documents are single output in 0.1")
+    return errs
+
+
 def load(path):
     text = path.read_text()
     return json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
 
 
-for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent").glob("*.*")]):
+for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent").glob("*.*"),
+                    *(root / "examples/vi").glob("*.*")]):
     doc = load(path)
     errs = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
     used = {doc["type"], doc["likelihood"]["type"], *tags(doc["kernel"])}
@@ -57,7 +78,7 @@ for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent"
         print(f"FAIL {path.name}: {list(e.path)}: {e.message}"); failures += 1
     for u in sorted(unknown):
         print(f"FAIL {path.name}: type tag not in registry: {u}"); failures += 1
-    for msg in latent_errors(doc) if not errs else []:
+    for msg in (latent_errors(doc) + vi_errors(doc)) if not errs else []:
         print(f"FAIL {path.name}: {msg}"); failures += 1
     if "data" in doc and "inducing_inputs" in doc and "latent" not in doc:
         d = doc["input_dim"]
@@ -75,7 +96,7 @@ for path in sorted((root / "tests/invalid").glob("*.yaml")):
 
 for path in sorted((root / "tests/valid").glob("*.yaml")):
     doc = load(path)
-    errs = [e.message for e in validator.iter_errors(doc)] or latent_errors(doc)
+    errs = [e.message for e in validator.iter_errors(doc)] or latent_errors(doc) or vi_errors(doc)
     if errs:
         print(f"FAIL valid/{path.name}: {errs[0]}"); failures += 1
     else:
@@ -85,7 +106,7 @@ for path in sorted((root / "tests/invalid_crossfield").glob("*.yaml")):
     doc = load(path)
     if list(validator.iter_errors(doc)):
         print(f"FAIL {path.name}: cross-field fixture must be schema-valid"); failures += 1
-    elif not latent_errors(doc):
+    elif not (latent_errors(doc) or vi_errors(doc)):
         print(f"FAIL {path.name}: cross-field violation not detected"); failures += 1
     else:
         print(f"ok   invalid_crossfield/{path.name} rejected")
