@@ -61,7 +61,7 @@ def verify(kind, res, exact):
 verify("python", compare.launch("stub", {"kind": "python", "entry": "stub_runner:reference"}, tasks, {}), exact=True)
 
 import shutil, subprocess
-has_r = bool(shutil.which("Rscript")) and subprocess.run(["Rscript", "-e", "library(jsonlite)"], capture_output=True).returncode == 0
+has_r = bool(shutil.which("Rscript")) and subprocess.run(["Rscript", "--vanilla", "-e", "library(jsonlite)"], capture_output=True).returncode == 0
 if has_r:
     # The R stub reads the same goldens through jsonlite, which keeps 15 significant digits.
     ll = lambda n: repr(goldens[n]["x-reference"]["log_likelihood"])
