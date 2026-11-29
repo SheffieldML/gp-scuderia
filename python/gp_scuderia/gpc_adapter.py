@@ -6,6 +6,8 @@ def reference(doc, Xnew):
     from gpc import interchange as I
     from ._common import UnsupportedByFramework
     from .kernel_form import kernel_form, NotKernelForm
+    if "integrate" in doc:
+        raise UnsupportedByFramework("GPc fits hyperparameters by optimisation; it has no hyperparameter integration")
     if doc.get("mean", {}).get("type") == "mean.linear_basis":
         # GPc has a constant mean and bias and linear kernels only. A realisable Gaussian
         # prior on the coefficients is rewritten as an exact kernel; anything else raises

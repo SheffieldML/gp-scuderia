@@ -1,0 +1,91 @@
+schema_version: '0.1'
+type: models.gp_regression
+input_dim: 1
+output_dim: 1
+approximation: ftc
+inference: laplace
+integrate:
+  method: nested_laplace
+  target: [kernel.lengthscale, kernel.variance]
+kernel:
+  type: kern.rbf
+  variance: 1.0
+  lengthscale: 1.0
+  priors:
+    lengthscale: {type: prior.log_gaussian, mu: 0.0, sigma: 1.0}
+    variance: {type: prior.log_gaussian, mu: 1.0, sigma: 1.0}
+likelihood: {type: likelihoods.bernoulli, link: probit}
+data:
+  X:
+  - [-2.8346]
+  - [-2.1957]
+  - [-2.135]
+  - [-1.7793]
+  - [-1.4261]
+  - [-1.3175]
+  - [-1.1808]
+  - [-1.129]
+  - [-1.0216]
+  - [-0.5813]
+  - [-0.5448]
+  - [-0.46]
+  - [-0.279]
+  - [-0.0889]
+  - [0.0709]
+  - [0.2289]
+  - [0.2976]
+  - [1.5022]
+  - [1.5211]
+  - [1.7306]
+  - [1.9662]
+  - [2.6919]
+  - [2.7028]
+  - [2.7699]
+  - [2.8844]
+  Y:
+  - [1.0]
+  - [1.0]
+  - [1.0]
+  - [1.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [1.0]
+  - [0.0]
+  - [0.0]
+  - [1.0]
+  - [1.0]
+  - [0.0]
+  - [1.0]
+  - [1.0]
+  - [0.0]
+  - [1.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+  - [0.0]
+x-reference:
+  oracle: 'scripts/check_inla_hyperparameters.py: dense quadrature over log(theta)
+    of the Laplace log marginal likelihood plus the log prior (numpy and scipy only),
+    6441 points, mass on the box edge 2e-07'
+  Xnew:
+  - [-3.5]
+  - [-2.5]
+  - [-1.5]
+  - [-0.5]
+  - [0.5]
+  - [1.5]
+  - [2.5]
+  - [3.5]
+  latent_mean: [0.527726, 1.107014, -0.517434, -0.674759, 0.148491, 0.592545, -0.800801,
+    -0.726617]
+  latent_var: [2.577917, 1.507678, 0.613256, 0.373617, 0.951926, 0.566256, 0.953088,
+    2.289126]
+  hyperparameters:
+    lengthscale: {mean: 0.770647, sd: 0.865013}
+    variance: {mean: 2.871803, sd: 2.906112}
+  tolerance: {latent_mean: 0.05, latent_var: 0.05, hyper_mean_in_sd: 0.25}
