@@ -1,7 +1,7 @@
 ---
 id: "2026-11-29_inla-hyperparameter-comparison"
 title: "Compare INLA-style hyperparameter integration against an HMC or quadrature reference"
-status: "In Progress"
+status: "Completed"
 priority: "Low"
 created: "2026-11-29"
 last_updated: "2026-11-29"
