@@ -16,6 +16,7 @@ factorises (and jitters) K_uu. A whitened golden needs that convention stated
 first.
 """
 import pathlib
+import sys
 import numpy as np
 import yaml
 import tensorflow as tf
@@ -24,6 +25,8 @@ from scipy.optimize import minimize
 from scipy.stats import norm
 
 root = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root / "python"))
+from gp_scuderia import to_json_twin
 out = root / "examples/vi"
 out.mkdir(exist_ok=True)
 gpflow.config.set_default_jitter(1e-10)   # the wire format carries no jitter
@@ -42,6 +45,7 @@ def dump(name, doc):
     D.add_representer(list, lambda d, v: d.represent_sequence("tag:yaml.org,2002:seq", v,
                       flow_style=all(not isinstance(x, (list, dict)) for x in v)))
     (out / name).write_text(yaml.dump(doc, Dumper=D, sort_keys=False))
+    to_json_twin(out / name)
 
 
 def kern():

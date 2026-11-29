@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the GPflow vi adapter against the examples/vi goldens (CIP-0001).
+"""Check a framework's vi adapter (gpflow, gpytorch or gpjax) against the examples/vi goldens (CIP-0001).
 
 1. vi_reference reproduces each golden's elbo and predictive moments within its tolerances.
 2. An independent numpy ELBO, computed from the wire document alone (closed-form expected
@@ -8,7 +8,8 @@
 3. For the Gaussian Z = X golden the ELBO equals the exact log marginal likelihood.
 4. What the adapter cannot realise is refused, not substituted: whiten: true, approximation ftc,
    and an inference-tagged document passed to the exact path.
-Needs the pinned GPflow environment (ci/pinned-gpflow.txt).
+Usage: .venv-<fw>/bin/python scripts/check_vi.py gpflow|gpytorch|gpjax
+Needs that framework's pinned environment (ci/pinned-<fw>.txt).
 """
 import copy, pathlib, sys
 import numpy as np, yaml
@@ -16,7 +17,8 @@ from scipy.stats import norm
 
 root = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "python"))
-from gp_scuderia import gpflow_adapter as A
+import importlib
+A = importlib.import_module("gp_scuderia.%s_adapter" % sys.argv[1])
 from gp_scuderia._common import UnsupportedByFramework
 
 bad = 0

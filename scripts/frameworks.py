@@ -90,7 +90,11 @@ def features(doc):
                 kf.kernel_form(doc)
             except kf.NotKernelForm:
                 extras["mean.linear_basis"].add("beyond_kernel_form")
-    return {"approximations": {doc.get("approximation", "ftc"): set()}, "kernels": kernels,
+    # `collapsed` marks a sparse bound that is not a variational one: a framework can claim dtcvar
+    # for inference: vi alone (GPyTorch has SVGP but no collapsed bound) by declaring it with no options.
+    approx = doc.get("approximation", "ftc")
+    collapsed = {"collapsed"} if approx in ("dtc", "dtcvar", "fitc", "pitc") and doc.get("inference") != "vi" else set()
+    return {"approximations": {approx: collapsed}, "kernels": kernels,
             "likelihoods": {doc["likelihood"]["type"][12:]: set()},
             "inference": {doc.get("inference", "exact"): set()}, "extras": extras}
 

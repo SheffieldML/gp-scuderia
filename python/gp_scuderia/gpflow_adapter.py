@@ -42,7 +42,7 @@ def _kern(node, d):
 def _refuse_inference(doc):
     inf = doc.get("inference")
     if inf == "vi":
-        raise UnsupportedByFramework("inference vi goes through vi_reference (the runner contract has no elbo result yet)")
+        raise UnsupportedByFramework("inference vi: this entry point is exact-only (reference handles vi, gradient does not)")
     if inf is not None:
         raise UnsupportedByFramework("inference %s is not realised by GPflow" % inf)
 
@@ -63,6 +63,8 @@ def from_wire(doc):
 
 
 def reference(doc, Xnew):
+    if doc.get("inference") == "vi":
+        return vi_reference(doc, Xnew)
     m = from_wire(doc)
     Xn = np.array(Xnew, float)
     mean, var = m.predict_y(tf.constant(Xn))

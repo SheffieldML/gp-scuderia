@@ -117,7 +117,7 @@ _NONGAUSS = {"likelihoods.bernoulli": GPy.likelihoods.Bernoulli,
 
 def _laplace_from_wire(doc, kern, X, Y):
     if doc.get("inference") != "laplace":
-        raise NotImplementedError("GPy adapter: inference %s" % doc.get("inference"))
+        raise UnsupportedByFramework("GPy adapter: inference %s" % doc.get("inference"))
     if doc.get("approximation", "ftc") != "ftc":
         raise NotImplementedError("sparse non-Gaussian models are not defined in 0.1")
     t = doc["likelihood"]["type"]
@@ -201,6 +201,8 @@ def psi(doc):
 
 
 def from_wire(doc):
+    if doc.get("inference") == "vi":
+        raise UnsupportedByFramework("GPy adapter: inference vi")
     d = doc["input_dim"]
     norm, mf = _target_transform(doc)
     kern = _kern_from_wire(doc["kernel"], d)
