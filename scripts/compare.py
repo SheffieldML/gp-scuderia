@@ -58,14 +58,17 @@ def main():
                 raise RuntimeError(g["error"])
             # the bound is log_likelihood, or elbo for a variational golden (CIP-0001)
             bound = "elbo" if "elbo" in ref else "log_likelihood"
-            dev = {bound: abs(g[bound] - ref[bound]),
-                   "mean": float(np.abs(np.array(g["mean"]) - ref["mean"]).max()),
-                   "var": float(np.abs(np.array(g["var"]) - ref["var"]).max())}
+            dev = {bound: abs(g[bound] - ref[bound])}
+            lim = {bound: tol[bound]}
+            # a golden may carry only the bound (CIP-0008 check 3: predictive is Monte Carlo, check 4)
+            if "mean" in ref:
+                dev["mean"] = float(np.abs(np.array(g["mean"]) - ref["mean"]).max())
+                dev["var"] = float(np.abs(np.array(g["var"]) - ref["var"]).max())
+                lim.update({"mean": tol["mean"], "var": tol["var"]})
             for k in ("latent_mean", "latent_var"):
                 if k in ref and k in g:
                     dev[k] = float(np.abs(np.array(g[k]) - ref[k]).max())
-            lim = {bound: tol[bound], "mean": tol["mean"], "var": tol["var"],
-                   "latent_mean": tol.get("latent_mean", tol["mean"]), "latent_var": tol.get("latent_var", tol["var"])}
+                    lim[k] = tol.get(k, tol.get("mean" if k == "latent_mean" else "var"))
             rec.update(deviation=dev, tolerance={k: lim[k] for k in dev},
                        status="match" if all(dev[k] <= lim[k] for k in dev) else "mismatch")
         except UnsupportedByFramework as e:

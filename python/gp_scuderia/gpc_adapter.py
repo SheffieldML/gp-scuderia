@@ -10,8 +10,18 @@ def _deep_reference(doc, Xnew):
         return k["type"] == "kern.linear" or any(has_linear(q) for q in k.get("parts", []))
     if any(has_linear(layer["kernel"]) for layer in doc["layers"]):
         raise UnsupportedByFramework("the GPc interchange reader has no kern.linear yet")
-    out = I.reference(I.from_wire(doc), Xnew)
+    import numpy as np
+    model = I.from_wire(doc)
+    ref = doc.get("x-reference", {})
+    if "frozen_eps" in ref:
+        # CIP-0008 check 3: the hidden-layer noise is fixed, so the bound is deterministic
+        model.set_frozen_eps(np.asarray(ref["frozen_eps"], dtype=float).reshape(-1, 1))
+    out = I.reference(model, Xnew)
     out["elbo"] = out.pop("log_likelihood")
+    if "frozen_eps" in ref:
+        # the predictive draws its own samples (check 4); only the bound is reported under frozen noise
+        out.pop("mean", None)
+        out.pop("var", None)
     return out
 
 
