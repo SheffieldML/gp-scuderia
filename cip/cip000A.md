@@ -2,9 +2,9 @@
 author: "Neil Lawrence"
 created: "2026-11-28"
 id: "000A"
-last_updated: "2026-11-28"
-status: "Accepted"
-compressed: false
+last_updated: "2026-11-29"
+status: "Closed"
+compressed: true
 related_requirements: []
 related_cips: ["0003", "0004", "0005", "0007"]
 tags:
@@ -22,8 +22,8 @@ title: "Julia frameworks: AbstractGPs and KernelFunctions, then GaussianProcesse
 - [x] Proposed - Initial idea documented
 - [x] Accepted
 - [x] In Progress
-- [ ] Implemented
-- [ ] Closed
+- [x] Implemented
+- [x] Closed (compressed into `docs/julia-frameworks.md` and `docs/overview.md`)
 
 ## Summary
 
@@ -188,7 +188,7 @@ None recorded. This CIP serves the shared model interchange work tracked in GPc 
 - [x] `julia/GPScuderia/` helper and conversion documentation
 - [x] `juliagps` adapter and framework file
 - [x] Julia job in the generated CI matrix
-- [ ] Benchmarks run for `juliagps`
+- [x] Benchmarks run for `juliagps` (accuracy and timing in `conformance.yml`)
 - [x] Round-trip fixture between GPy and `juliagps`
 - [x] `GaussianProcesses.jl` adapter and framework file (phase 2)
 
