@@ -19,7 +19,9 @@ end
 txt = fread(fid, Inf, 'char=>char')';
 fclose(fid);
 doc = jsondecode(txt);
-doc.kernel = normaliseKernel(doc.kernel);
+if isfield(doc, 'kernel')
+  doc.kernel = normaliseKernel(doc.kernel);
+end
 
 
 function k = normaliseKernel(k)

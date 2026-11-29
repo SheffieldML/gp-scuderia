@@ -16,6 +16,12 @@ function model = gpscuderiaToModel(doc)
 if ~strcmp(doc.schema_version, '0.1')
   error('gpscuderia:version', 'unsupported schema_version %s', doc.schema_version);
 end
+if ~any(strcmp(doc.type, {'models.gp_regression', 'models.sparse_gp_regression', 'models.gp'}))
+  error('gpscuderia:unsupported', 'GPmat adapter: %s is not supported', doc.type);
+end
+if isfield(doc, 'inference') && ~any(strcmp(doc.inference, {'exact', 'none'}))
+  error('gpscuderia:unsupported', 'GPmat adapter: inference %s is not supported', doc.inference);
+end
 if ~isfield(doc, 'data')
   error('gpscuderia:data', 'GPmat adapter needs embedded data');
 end
