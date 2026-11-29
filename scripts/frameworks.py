@@ -60,6 +60,11 @@ def load_frameworks(directory=None, registry=None):
                     bad = opts - set(options.get(FAMILIES[fam] + name, []))
                     if bad:
                         raise ValueError("%s: unknown options %s for %s" % (p.name, sorted(bad), name))
+        # Model types the framework implements beyond the capability families (CIP-0008: `models: [deep_gp]`,
+        # declared only after the reduction check passes). Each must be a registry model type.
+        for m in d.get("models", []):
+            if "models." + m not in registry.get("reserved_models", {}):
+                raise ValueError("%s: '%s' is not a registry model type" % (p.name, m))
         d["_caps"] = caps
         fws[d["name"]] = d
     return fws

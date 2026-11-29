@@ -44,22 +44,78 @@ def latent_gate(framework, kind):
     return ["the framework file declares no %s operation" % o for o in need if o not in ops]
 
 
+TIERS = ("pr", "scheduled", "deep")
+MONTE_CARLO_HANDLING = ("analytic", "frozen_noise", "standard_error")
+
+
+def is_deep(b):
+    return b.get("tier") == "deep"
+
+
+def admit(b):
+    """Refuse a benchmark the loader cannot run as declared (CIP-0008, admission rule).
+
+    A benchmark's `tier` is either absent (the main suite, selected per case by `tiers`) or `deep`. A deep
+    benchmark must say how it handles Monte Carlo error: `analytic` and `frozen_noise` are deterministic by
+    construction; `standard_error` must give the number of standard errors (`se_factor`) a comparison may use.
+    It must also list the model types it requires, so a framework file can decline it.
+    """
+    tier = b.get("tier")
+    if tier is None:
+        return b
+    if tier != "deep":
+        raise ValueError("%s: a benchmark's tier is absent or deep; pr and scheduled are per-case tiers" % b.get("name"))
+    name = b.get("name", "?")
+    mc = b.get("monte_carlo")
+    handling = mc.get("handling") if isinstance(mc, dict) else None
+    if handling not in MONTE_CARLO_HANDLING:
+        raise ValueError("%s: a deep benchmark must state monte_carlo.handling, one of %s"
+                         % (name, list(MONTE_CARLO_HANDLING)))
+    if handling == "standard_error" and not (isinstance(mc.get("se_factor"), (int, float)) and mc["se_factor"] > 0):
+        raise ValueError("%s: monte_carlo.handling standard_error needs se_factor > 0" % name)
+    models = (b.get("requires") or {}).get("models")
+    if not isinstance(models, list) or not models:
+        raise ValueError("%s: a deep benchmark must list requires.models" % name)
+    return b
+
+
+def bench_in_tier(b, tier):
+    """Whether a benchmark is generated for a tier (None: no tier filter). Deep benchmarks belong to the
+    deep tier only; the main suite's benchmarks belong to every other tier."""
+    return tier is None or is_deep(b) == (tier == "deep")
+
+
+def golden_in_tier(doc, tier):
+    """Whether a golden is run for a tier. A deep golden is run by the deep workflow and nowhere else."""
+    return (doc.get("x-benchmark-tier") == "deep") == (tier == "deep")
+
+
+def model_gaps(framework, doc):
+    """Model types a golden requires that the framework file does not declare (empty: none)."""
+    declared = framework.get("models", [])
+    return [m for m in (doc.get("x-requires") or {}).get("models", []) if m not in declared]
+
+
 def expand_grid(b):
     """Expand `grid` (axis: values) into cases. `tiers` lists, per tier, the axis values it keeps;
-    the `scheduled` tier is always everything. Each case records the tiers it belongs to."""
+    the `scheduled` tier is always everything. Each case records the tiers it belongs to. A deep benchmark's
+    cases belong to the deep tier only."""
     if "grid" not in b:
         return b
     axes = list(b["grid"]); tiers = b.get("tiers", {}); cases = []
     for vals in itertools.product(*[b["grid"][a] for a in axes]):
         pt = dict(zip(axes, vals))
         cid = "_".join(_AXIS_ID[a] % pt[a] if a in _AXIS_ID else str(pt[a]) for a in axes)
-        member = ["scheduled"] + [t for t, sel in tiers.items() if all(pt[a] in v for a, v in sel.items())]
+        if is_deep(b):
+            member = ["deep"]
+        else:
+            member = ["scheduled"] + [t for t, sel in tiers.items() if all(pt[a] in v for a, v in sel.items())]
         cases.append({"id": cid, **pt, "tiers": member})
     return {**b, "cases": cases}
 
 
 def benchmarks():
-    return [expand_grid(yaml.safe_load(p.read_text())) for p in sorted((root / "benchmarks").glob("*.yaml"))]
+    return [admit(expand_grid(yaml.safe_load(p.read_text()))) for p in sorted((root / "benchmarks").glob("*.yaml"))]
 
 
 def make_model(bench, case, index):
@@ -352,6 +408,12 @@ def generate(out, tier=None):
     schema = json.loads((root / "schemas" / "model.schema.json").read_text())
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
     for bench in benchmarks():
+        if not bench_in_tier(bench, tier):
+            continue
+        if is_deep(bench):
+            # Deep goldens need a reference that is not a GP oracle (CIP-0008 step 4); refuse until it exists.
+            raise NotImplementedError("%s: deep golden generation arrives with the deep reference (CIP-0008 step 4)"
+                                      % bench["name"])
         for i, case in enumerate(bench["cases"]):
             if tier and "tiers" in case and tier not in case["tiers"]:
                 continue
@@ -455,12 +517,13 @@ def timing(fw, data, tier, threads, json_out):
         pathlib.Path(json_out).write_text(json.dumps(doc, indent=2) + "\n")
 
 
-def run(fw, data, mode, json_out):
+def run(fw, data, mode, json_out, tier="pr"):
     framework = F.load_frameworks()[fw]
     rn = framework["runners"][0]
     data = pathlib.Path(data).resolve()
     names = sorted(p.stem for p in data.glob("*.yaml"))
     docs = {n: load(data / (n + ".yaml")) for n in names}
+    names = [n for n in names if golden_in_tier(docs[n], tier)]
     oracle_features = set()      # what the GPy that wrote these goldens could be told (same for every golden)
     for d in docs.values():
         oracle_features |= set(d.get("x-reference", {}).get("oracle_features", []))
@@ -484,6 +547,8 @@ def run(fw, data, mode, json_out):
         kind = docs[n].get("x-benchmark-kind")
         if not why and kind in LATENT_KINDS:
             why = latent_gate(framework, kind)
+        if not why and model_gaps(framework, docs[n]):
+            why = ["the framework file declares no models %s" % model_gaps(framework, docs[n])]
         return why
     runnable = [n for n in names if not skip_reason(n)]
     extra = {}
@@ -541,7 +606,7 @@ def run(fw, data, mode, json_out):
               ("max dev/tol = %.2g" % max(dev[k] / rec["tolerance"][k] for k in dev)) if dev else rec.get("reason", "")[:80]))
     sparse = {}
     for b in benchmarks():
-        if "properties" not in b:
+        if "properties" not in b or not bench_in_tier(b, tier):
             continue
         lls = {}
         for r_ in results:
@@ -573,16 +638,17 @@ def run(fw, data, mode, json_out):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    g = sub.add_parser("generate"); g.add_argument("--out", required=True); g.add_argument("--tier")
+    g = sub.add_parser("generate"); g.add_argument("--out", required=True); g.add_argument("--tier", choices=TIERS)
     t = sub.add_parser("time"); t.add_argument("framework"); t.add_argument("--data", required=True)
     t.add_argument("--tier", default="pr", choices=["pr", "scheduled"])
     t.add_argument("--threads", default="all", choices=["1", "all"]); t.add_argument("--json")
     r = sub.add_parser("run"); r.add_argument("framework"); r.add_argument("--data", required=True)
     r.add_argument("--mode", default="pinned"); r.add_argument("--json")
+    r.add_argument("--tier", default="pr", choices=TIERS, help="deep goldens are run only with --tier deep")
     a = ap.parse_args()
     if a.cmd == "generate":
         generate(a.out, a.tier)
     elif a.cmd == "time":
         timing(a.framework, a.data, a.tier, a.threads, a.json)
     else:
-        run(a.framework, a.data, a.mode, a.json)
+        run(a.framework, a.data, a.mode, a.json, a.tier)
