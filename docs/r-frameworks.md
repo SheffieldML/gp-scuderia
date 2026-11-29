@@ -42,3 +42,7 @@ At small noise (1e-4) and for duplicated inputs (noise 1e-3), all three packages
 ## Not yet covered
 
 Gradients (no `operations` are declared, so gradient benchmarks skip), fitting, ARD and `active_dims`.
+
+## INLA hyperparameter integration
+
+Nested Laplace hyperparameter integration (`integrate: {method: nested_laplace, target: [...]}`) is exercised separately against `R-INLA` via `examples/inla/laplace_bernoulli_inla.yaml`, `scripts/make_inla_golden.py`, and `scripts/check_inla_hyperparameters.py`. Because `R-INLA` integrates hyperparameters rather than fixing them, comparison checks posterior moments within tolerances (CIP-000B Category D) rather than point-valued log likelihoods.

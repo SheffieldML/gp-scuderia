@@ -1,24 +1,47 @@
 # gp-scuderia
 
-Shared, framework-neutral **model interchange** for Gaussian process toolboxes: [GPc](https://github.com/SheffieldML/GPc), [GPy](https://github.com/SheffieldML/GPy), [GPmat](https://github.com/SheffieldML/GPmat), and the wider ecosystem ([GPyTorch](https://gpytorch.ai), [GPflow](https://github.com/GPflow/GPflow), [GPJax](https://github.com/JaxGaussianProcesses/GPJax)).
+Shared, framework-neutral **model interchange** and **conformance suite** for Gaussian process toolboxes across Python, C++, Octave/MATLAB, R, and Julia.
 
-- **YAML primary**, JSON isomorphic (same abstract tree)
-- **Portable type tags** inspired by GPy class strings (`GPy.kern.RBF` → `kern.rbf`)
-- Schema versioned independently of any one toolbox
-- No framework is normative: the registry maps each wire tag to GPy, GPc, GPmat, GPyTorch, GPflow and GPJax, with explicit `null` where a framework has no equivalent
+- **YAML primary**, JSON isomorphic (same abstract tree, validated by JSON Schema 0.1)
+- **Portable type tags** derived from GPy class names (`GPy.kern.RBF` → `kern.rbf`)
+- **No normative framework**: every toolbox converts wire parameters (natural, positive, untransformed) at its boundary and refuses unsupported features rather than substituting silently
+- **Declarative framework files** (`frameworks/*.yaml`) drive the CI matrix, expected refusals, and benchmarks across 14 frameworks
 
-GPc tracks this work under [REQ-000A](https://github.com/SheffieldML/GPc/blob/main/requirements/req000A_shared-model-interchange.md) / [CIP-0016](https://github.com/SheffieldML/GPc/blob/main/cip/cip0016.md).
+## Frameworks in CI
+
+| Language | Frameworks |
+|----------|------------|
+| Python | [GPy](https://github.com/SheffieldML/GPy) (oracle), [GPflow](https://github.com/GPflow/GPflow), [GPyTorch](https://gpytorch.ai), [GPflux](https://github.com/secondmind-labs/GPflux), [GPJax](https://github.com/JaxGaussianProcesses/GPJax), [mlai](https://github.com/lawrennd/mlai) |
+| C++ / Python | [GPc](https://github.com/SheffieldML/GPc) |
+| Octave / MATLAB | [GPmat](https://github.com/SheffieldML/GPmat), [GPML](http://gaussianprocess.org/gpml/code/matlab/doc/) |
+| R | [kergp](https://cran.r-project.org/package=kergp), [DiceKriging](https://cran.r-project.org/package=DiceKriging), [GauPro](https://cran.r-project.org/package=GauPro) |
+| Julia | [AbstractGPs + KernelFunctions](https://github.com/JuliaGaussianProcesses/AbstractGPs.jl) (`juliagps`), [GaussianProcesses.jl](https://github.com/STOR-i/GaussianProcesses.jl) (`gaussianprocesses`) |
+
+GPc tracks its side of the interchange under [REQ-000A](https://github.com/SheffieldML/GPc/blob/main/requirements/req000A_shared-model-interchange.md) / [CIP-0016](https://github.com/SheffieldML/GPc/blob/main/cip/cip0016.md).
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| `schemas/` | JSON Schema for the interchange tree (validates YAML and JSON) |
-| `registry/types.yaml` | Portable tag ↔ native type and parameter map for each framework; per-framework approximation support |
-| `examples/` | Golden `.yaml` models (and optional `.json` twins) |
-| `docs/` | Human notes: units, approximation tags, versioning |
-| `tests/invalid/` | Documents that must be rejected |
-| `scripts/validate.py` | Validates examples, rejects invalid fixtures, checks registry coverage |
+| `schemas/` | JSON Schema for interchange documents (`model.schema.json`), framework files, and benchmarks |
+| `registry/types.yaml` | Portable tag ↔ native type and parameter map for each framework |
+| `frameworks/` | Declarative capability, runner, and CI specification for each framework |
+| `examples/` | Golden `.yaml` models and `.json` twins: exact/sparse/Laplace at root, plus `vi/`, `inla/`, `latent/`, `deep/` |
+| `benchmarks/` | Declarative accuracy, gradient, sparse-property, GP-LVM, and timing benchmark definitions |
+| `python/gp_scuderia/` | Python adapters, process runner, and shared helpers |
+| `octave/`, `R/`, `julia/` | Octave (GPmat, GPML), R (kergp, DiceKriging, GauPro), and Julia (AbstractGPs, GaussianProcesses) runners |
+| `tests/` | Valid, invalid, and cross-field fixtures; `expected_refusals.yaml` snapshot |
+| `scripts/` | Validation (`validate.py`, `check_framework_files.py`), conformance (`compare.py`), benchmarks (`benchmarks.py`), CI matrix (`ci_matrix.py`) |
+| `docs/` | Formal documentation |
+| `cip/`, `backlog/` | Design proposals (CIPs) and active implementation tasks |
+
+## Documentation
+
+- [Wire format overview](docs/overview.md) — encodings, units, parameter conversions, mean/normalizer semantics, multi-output, Laplace, VI, INLA `integrate`, GP-LVM, and deep GPs
+- [Adding a framework](docs/adding-a-framework.md) — declarative framework files, runner contract, CI matrix generation, and refusal checks
+- [Benchmark suite](docs/benchmarks.md) — accuracy, gradient, sparse-property, GP-LVM, deep, and timing benchmarks across tiers
+- [R frameworks](docs/r-frameworks.md) — `kergp`, `DiceKriging`, `GauPro`, and INLA hyperparameter comparison notes
+- [Julia frameworks](docs/julia-frameworks.md) — `AbstractGPs`/`KernelFunctions`, `GaussianProcesses.jl`, and GPy round-trip notes
 
 ## Type tags
 
@@ -32,13 +55,31 @@ Strip the `GPy.` prefix and lowercase:
 | `GPy.likelihoods.Gaussian` | `likelihoods.gaussian` |
 | `GPy.models.GPRegression` | `models.gp_regression` |
 
-Writers emit portable tags. Readers **may** accept full `GPy.*` strings as aliases.
+Writers emit portable tags. Readers may accept full `GPy.*` strings as aliases.
+
+## Running checks locally
+
+```bash
+# Schema, registry, and negative fixtures (needs pyyaml, jsonschema)
+python scripts/validate.py
+
+# Framework declarations and expected refusal snapshot
+python scripts/check_framework_files.py
+
+# Runner process contract (crash isolation, refusal passthrough)
+python scripts/check_runner_contract.py
+
+# Compare a framework against the goldens (from its environment)
+python scripts/compare.py gpflow
+
+# Generate and run benchmarks
+python scripts/benchmarks.py generate --out bench-data
+python scripts/benchmarks.py run gpflow --data bench-data
+```
 
 ## Status
 
-Schema **0.1** draft — not yet a stable contract. Do not rely on field names until 0.1 is tagged. Registry entries for GPyTorch, GPflow and GPJax are provisional and unverified; no cross-framework round-trip fixture exists yet.
-
-Run `python scripts/validate.py` (needs `pyyaml`, `jsonschema`).
+Schema **0.1** is live across 14 frameworks in GitHub Actions (`conformance.yml`, `benchmarks-scheduled.yml`, `deep.yml`). Additive optional fields remain on 0.1 until the schema is tagged stable; breaking removals or renames will bump `schema_version`. Active design work lives in `cip/`.
 
 ## License
 
