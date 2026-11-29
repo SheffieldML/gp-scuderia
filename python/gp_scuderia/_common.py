@@ -51,3 +51,64 @@ def check_single_output_ftc_or(doc, allowed):
 def transformed_Y(doc):
     shift, scale = target_transform(doc)
     return (np.asarray(doc["data"]["Y"], float) - shift) / scale
+
+
+def deep_frozen_noise(doc):
+    """Validate a models.deep_gp document and return (eps, offsets) for its hidden-layer noise.
+
+    eps is (S, N, E) with E the total hidden width, and offsets[ell] is where hidden layer ell's
+    columns start; both are None for a one-layer model, whose ELBO is deterministic. A multi-layer
+    model needs frozen noise (x-reference.frozen_eps): without it the ELBO is a Monte Carlo estimate
+    and no deterministic reference exists (CIP-0008 checks 2 and 4). The refusals match GPc's.
+    """
+    layers = doc["layers"]
+    if doc["likelihood"]["type"] != "likelihoods.gaussian":
+        raise UnsupportedByFramework("deep_gp with %s" % doc["likelihood"]["type"])
+    if layers[-1]["output_dim"] != 1:
+        raise UnsupportedByFramework("deep_gp with a multi-output final layer")
+    if np.any(np.asarray(layers[-1]["mean_map"]["weight"], float)):
+        raise UnsupportedByFramework("non-zero mean map on the final deep_gp layer")
+    if len(layers) == 1:
+        return None, None
+    ref = doc.get("x-reference", {})
+    if "frozen_eps" not in ref:
+        raise UnsupportedByFramework("multi-layer deep_gp without frozen hidden-layer noise is a Monte Carlo estimate")
+    widths = [layer["output_dim"] for layer in layers[:-1]]
+    offsets = [int(o) for o in np.concatenate([[0], np.cumsum(widths)[:-1]])]
+    N = len(doc["data"]["X"])
+    eps = np.asarray(ref["frozen_eps"], float).reshape(-1, N, int(sum(widths)))
+    return eps, offsets
+
+
+def deep_reference(doc, Xnew, layer_marginals, layer_kl):
+    """Doubly stochastic ELBO for a models.deep_gp document, shared by the framework adapters.
+
+    layer_marginals(ell, H) -> (mean, var) of whitened sparse GP ell at H, including its mean map.
+    layer_kl(ell) -> KL[q(v) || N(0, I)] for that layer. Hidden layers propagate
+    H' = mean + sqrt(max(var, 0)) * eps, and the bound is the Gaussian data term averaged over
+    the S frozen samples minus the sum of the layers' KLs (the same estimator as GPc's CDeepGp).
+    A one-layer model has S = 1 and also returns the predictive mean and variance (noise included).
+    """
+    eps, offsets = deep_frozen_noise(doc)
+    layers = doc["layers"]
+    L = len(layers)
+    X = np.asarray(doc["data"]["X"], float)
+    Y = np.asarray(doc["data"]["Y"], float).reshape(-1, 1)
+    sig2 = float(doc["likelihood"]["variance"])
+    S = 1 if eps is None else eps.shape[0]
+    data = 0.0
+    for k in range(S):
+        H = X
+        for ell in range(L - 1):
+            mu, var = layer_marginals(ell, H)
+            e = eps[k][:, offsets[ell]:offsets[ell] + layers[ell]["output_dim"]]
+            H = mu + np.sqrt(np.maximum(var, 0.0)) * e
+        mu, var = layer_marginals(L - 1, H)
+        data += np.sum(-0.5 * np.log(2 * np.pi * sig2) - 0.5 * ((Y - mu) ** 2 + var) / sig2)
+    elbo = data / S - sum(layer_kl(ell) for ell in range(L))
+    out = {"elbo": float(elbo), "Xnew": np.asarray(Xnew, float).tolist()}
+    if L == 1:
+        mu, var = layer_marginals(0, np.asarray(Xnew, float))
+        out["mean"] = np.asarray(mu, float).ravel().tolist()
+        out["var"] = (np.asarray(var, float).ravel() + sig2).tolist()
+    return out

@@ -166,7 +166,51 @@ def vi_reference(doc, Xnew):
             "var": var.numpy().tolist(), "latent_mean": f.mean.numpy().tolist()}
 
 
+def deep_reference(doc, Xnew):
+    """models.deep_gp (CIP-0008): each layer is a whitened sparse GP built from GPyTorch kernels.
+
+    The marginals are the collapsed whitened form, mean = A^T m + H W and
+    var = diag(K_ff) - diag(A^T A) + diag(A^T S A) with A = L_u^{-1} K_uf and S = L L^T,
+    evaluated with K_uu unjittered (the wire format states no jitter). The estimator is
+    _common.deep_reference, shared with the other frameworks."""
+    from ._common import deep_reference as estimate
+    layers = doc["layers"]
+    dims = [doc["input_dim"]] + [layer["output_dim"] for layer in layers[:-1]]
+    kerns = [_kern(layer["kernel"], d) for layer, d in zip(layers, dims)]
+
+    def tensor(a):
+        return torch.tensor(np.array(a, float))
+
+    def marginals(ell, H):
+        layer = layers[ell]
+        Z, W = tensor(layer["inducing"]["z"]), tensor(layer["mean_map"]["weight"])
+        m, Lq = tensor(layer["variational"]["q_mean"]), tensor(layer["variational"]["q_chol"])
+        Ht = tensor(H)
+        kern = kerns[ell]
+        with torch.no_grad():
+            Lu = torch.linalg.cholesky(kern(Z).evaluate())
+            A = torch.linalg.solve_triangular(Lu, kern(Z, Ht).evaluate(), upper=False)
+            mu = A.T @ m + Ht @ W
+            var = kern(Ht, diag=True).reshape(-1, 1) - (A * A).sum(0).reshape(-1, 1)
+            quad = [((A.T @ (Lq[j] @ Lq[j].T)) * A.T).sum(1) for j in range(Lq.shape[0])]
+            var = var + torch.stack(quad, 1)
+        return mu.numpy(), var.numpy()
+
+    def kl(ell):
+        layer = layers[ell]
+        m, Lq = tensor(layer["variational"]["q_mean"]), tensor(layer["variational"]["q_chol"])
+        M = m.shape[0]
+        prior = torch.distributions.MultivariateNormal(torch.zeros(M), torch.eye(M))
+        return float(sum(torch.distributions.kl_divergence(
+            torch.distributions.MultivariateNormal(m[:, j], scale_tril=Lq[j]), prior)
+            for j in range(Lq.shape[0])))
+
+    return estimate(doc, Xnew, marginals, kl)
+
+
 def reference(doc, Xnew):
+    if doc.get("type") == "models.deep_gp":
+        return deep_reference(doc, Xnew)
     if doc.get("inference") == "vi":
         return vi_reference(doc, Xnew)
     model, lik = from_wire(doc)
