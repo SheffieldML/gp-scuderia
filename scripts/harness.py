@@ -37,8 +37,10 @@ def launch(fw, runner, tasks, extra, threads=None):
 
     def once(batch, tag):
         task, out = tmp / (tag + "-task.json"), tmp / (tag + "-result.json")
-        v2 = any("operations" in t for t in batch)   # /2 only when it is used, so /1 runners keep working
-        task.write_text(json.dumps({"schema": "gp-scuderia-task/%d" % (2 if v2 else 1), "tasks": batch}))
+        # the lowest contract version that covers the batch, so older runners keep working
+        ops = [o for t in batch for o in t.get("operations", [])]
+        ver = 3 if {"bound", "psi"} & set(ops) else 2 if any("operations" in t for t in batch) else 1
+        task.write_text(json.dumps({"schema": "gp-scuderia-task/%d" % ver, "tasks": batch}))
         if runner["kind"] in ("octave", "r", "julia"):
             tool = {"octave": ["octave-cli", "--no-gui"], "r": ["Rscript", "--vanilla"],
                     "julia": [os.environ.get("JULIA", "julia"), "--project=" + str(root / "julia")]}[runner["kind"]]
