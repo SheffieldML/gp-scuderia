@@ -30,13 +30,25 @@ data:
   - [-0.45]
   - [0.25]
 x-reference:
-  log_likelihood: -6.428749222751563
+  gpy@1.13.2:
+    log_likelihood: -6.428749222751563
+    mean: [0.2908262589098109, 0.32011987737830344, 0.014857403456598183]
+    var: [0.35233312904187336, 0.45281683847356485, 1.3059434131217598]
+    oracle:
+      kind: library
+      framework: gpy
+      version: 1.13.2
+      install: ci/pinned-gpy.txt
+      python: '3.11'
+      convention: gpy-legacy
+      numpy: 1.26.4
+      scipy: 1.12.0
+      label: GPy
+      jitter: {exact: 1.0e-08, vardtc_kuu: 1.0e-08, fitc_kuu: 1.0e-06}
+      profile: gpy@1.13.2
+    tolerance: {log_likelihood: 0.0001, mean: 1.0e-06, var: 1.0e-05}
+x-query:
   Xnew:
   - [-1.0, 0.0]
   - [0.5, 0.5]
   - [2.0, 1.5]
-  mean: [0.2908262589098109, 0.32011987737830344, 0.014857403456598183]
-  var: [0.35233312904187336, 0.45281683847356485, 1.3059434131217598]
-  oracle: GPy
-  oracle_jitter: {exact: 1.0e-08, vardtc_kuu: 1.0e-08, fitc_kuu: 1.0e-06}
-  tolerance: {log_likelihood: 0.0001, mean: 1.0e-06, var: 1.0e-05}

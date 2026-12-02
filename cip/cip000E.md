@@ -3,7 +3,7 @@ author: "Neil Lawrence"
 created: "2026-11-30"
 id: "000E"
 last_updated: "2026-12-01"
-status: "Proposed"
+status: "In Progress"
 compressed: false
 related_requirements: []
 related_cips: ["0005", "000B", "000D"]
@@ -24,8 +24,8 @@ title: "Declarable, versioned reference distributions and named reference profil
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted
-- [ ] In Progress
+- [x] Accepted
+- [x] In Progress
 - [ ] Implemented
 - [ ] Closed
 
@@ -256,14 +256,17 @@ None yet in `gp-scuderia`. Cross-repository: feeds `GPy` `REQ-0001` (GPy1 script
 
 ## Implementation Status
 
-- [ ] Prerequisite: `CIP-000D` landed (loaders separated from oracle policy)
-- [ ] Reference profile schema (`schemas/reference_profile.schema.json`) and validation checks
-- [ ] Initial profiles in `references/` (`gpy-1.13.2`, `gpy-1.16.0`, `gpflow-2.11.2`, `independent`, `default`)
-- [ ] Cross-language runners (Python, Octave, R, Julia, C++ `GPc`) and export strippers updated for `x-query` with fallback
-- [ ] Unified `scripts/make_references.py --profile` with pinned-environment guard
-- [ ] `compare.py --against <profile>` and `benchmarks.py --profile` support
-- [ ] Migrate 23 goldens to `x-query` + structured `x-reference` records and update CI workflow
-- [ ] Update `README.md` / `docs/overview.md` and coordinate `GPy` `CIP-0010` Workstream C amendment
+- [x] Prerequisite: `CIP-000D` landed for GPy (loaders separated from oracle policy; other frameworks deferred)
+- [x] Reference profile schema (`schemas/reference_profile.schema.json`) and validation checks
+- [x] Initial profiles in `references/` (`gpy-1.13.2`, `gpy-1.16.0` placeholder, `gpflow-2.11.2`, `independent@*`, `default`)
+- [x] Cross-language runners (Python, Octave, R, Julia) and export strippers updated for `x-query` with fallback
+- [ ] C++ `GPc` dual-read for `x-query` (separate repository; deferred)
+- [x] Unified `scripts/make_references.py --profile` with pinned-environment guard
+- [x] `compare.py --against <profile>` and `benchmarks.py --profile` support
+- [x] Migrate 23 goldens to `x-query` + structured `x-reference` records and update CI workflow
+- [x] Update `README.md` / `docs/overview.md`
+- [ ] Coordinate `GPy` `CIP-0010` Workstream C amendment (after `gpy@1.16.0` goldens exist)
+- [ ] Populate `gpy@1.16.0` reference numbers once GPy 1.16.0 is released and pinned
 
 ## Open Questions
 

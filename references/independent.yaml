@@ -1,0 +1,8 @@
+id: independent@linear_basis
+description: "DEPRECATED alias file; use independent-linear-basis.yaml. Marked retired so loaders that still open this path do not claim an active duplicate."
+status: retired
+oracle:
+  kind: independent
+  method: linear_basis
+  generator: scripts/make_linear_basis_goldens.py
+operations: [log_likelihood, predict]

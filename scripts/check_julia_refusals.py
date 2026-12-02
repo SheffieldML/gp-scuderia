@@ -13,8 +13,9 @@ from harness import launch
 
 fw = sys.argv[1]
 framework = F.load_frameworks()[fw]
+from gp_scuderia.references import select_reference
 base = json.loads((root / "examples/ftc_standardize.json").read_text())
-ref = base["x-reference"]
+_, ref, _query = select_reference(base, golden_rel="examples/ftc_standardize.yaml", root=root)
 train = [r[0] for r in base["data"]["X"]]
 
 
@@ -30,7 +31,7 @@ def kern(**kw):
 
 def at(xnew, **kw):
     d = edit(**kw)
-    d["x-reference"]["Xnew"] = xnew
+    d.setdefault("x-query", {})["Xnew"] = xnew
     return d
 
 

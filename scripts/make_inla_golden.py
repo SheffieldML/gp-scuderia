@@ -44,16 +44,22 @@ doc = {
                "priors": {"lengthscale": prior("lengthscale"), "variance": prior("variance")}},
     "likelihood": {"type": "likelihoods.bernoulli", "link": "probit"},
     "data": {"X": X.tolist(), "Y": y.tolist()},
+    "x-query": {"Xnew": Xs.tolist()},
     "x-reference": {
-        "oracle": "scripts/check_inla_hyperparameters.py: dense quadrature over log(theta) of the Laplace "
-                  "log marginal likelihood plus the log prior (numpy and scipy only), %d points, "
-                  "mass on the box edge %.0e" % (ref["n_points"], ref["edge_mass"]),
-        "Xnew": Xs.tolist(),
-        "latent_mean": r(ref["mean"]),
-        "latent_var": r(ref["var"]),
-        "hyperparameters": {k: {"mean": round(float(m), 6), "sd": round(float(sd), 6)}
-                            for k, (m, sd) in ref["hyper"].items()},
-        "tolerance": {"latent_mean": 0.05, "latent_var": 0.05, "hyper_mean_in_sd": 0.25},
+        "independent@quadrature": {
+            "oracle": {
+                "kind": "independent", "method": "quadrature",
+                "label": ("scripts/check_inla_hyperparameters.py: dense quadrature over log(theta) of the Laplace "
+                          "log marginal likelihood plus the log prior (numpy and scipy only), %d points, "
+                          "mass on the box edge %.0e" % (ref["n_points"], ref["edge_mass"])),
+                "profile": "independent@quadrature",
+            },
+            "latent_mean": r(ref["mean"]),
+            "latent_var": r(ref["var"]),
+            "hyperparameters": {k: {"mean": round(float(m), 6), "sd": round(float(sd), 6)}
+                                for k, (m, sd) in ref["hyper"].items()},
+            "tolerance": {"latent_mean": 0.05, "latent_var": 0.05, "hyper_mean_in_sd": 0.25},
+        },
     },
 }
 out = root / "examples/inla/laplace_bernoulli_inla.yaml"

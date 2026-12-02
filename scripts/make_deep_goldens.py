@@ -39,10 +39,12 @@ ls = np.asarray(rbf["lengthscale"], dtype=float)
 var_rbf, var_bias = float(rbf["variance"]), float(bias["variance"])
 sig2 = float(src["likelihood"]["variance"])
 
+from gp_scuderia.references import select_reference
 X = np.asarray(src["data"]["X"], dtype=float)
 y = np.asarray(src["data"]["Y"], dtype=float)
 Z = np.asarray(src["inducing_inputs"], dtype=float)
-Xs = np.asarray(src["x-reference"]["Xnew"], dtype=float)
+_, src_ref, src_query = select_reference(src, golden_rel="examples/dtcvar_ard_data.yaml", root=root)
+Xs = np.asarray(src_query["Xnew"], dtype=float)
 N, M = X.shape[0], Z.shape[0]
 
 
@@ -60,7 +62,7 @@ C = Qff + sig2 * np.eye(N)
 collapsed = (-0.5 * N * np.log(2 * np.pi) - 0.5 * np.linalg.slogdet(C)[1]
              - 0.5 * y[:, 0] @ np.linalg.solve(C, y[:, 0])
              - 0.5 / sig2 * (N * kdiag - np.trace(Qff)))
-gpy_bound = float(src["x-reference"]["log_likelihood"])
+gpy_bound = float(src_ref["log_likelihood"])
 assert abs(collapsed - gpy_bound) < 1e-6, (collapsed, gpy_bound)
 
 # --- Optimal whitened q(v), u = Lu v with Kuu = Lu Lu^T -------------------
@@ -84,8 +86,8 @@ As = np.linalg.solve(Lu, k(Z, Xs))
 fs_mean = As.T @ mv
 fs_var = kdiag - np.sum(As * As, 0) + np.einsum("in,ij,jn->n", As, Sv, As)
 ys_mean, ys_var = fs_mean, fs_var + sig2
-assert np.max(np.abs(ys_mean - np.asarray(src["x-reference"]["mean"]))) < 1e-7
-assert np.max(np.abs(ys_var - np.asarray(src["x-reference"]["var"]))) < 1e-5
+assert np.max(np.abs(ys_mean - np.asarray(src_ref["mean"]))) < 1e-7
+assert np.max(np.abs(ys_var - np.asarray(src_ref["var"]))) < 1e-5
 
 # --- The deep document -----------------------------------------------------
 doc = {
@@ -105,16 +107,20 @@ doc = {
     "likelihood": {"type": "likelihoods.gaussian", "variance": sig2},
     "monte_carlo": {"num_samples": 1, "seed": 0},
     "data": {"X": X.tolist(), "Y": y.tolist()},
+    "x-query": {"Xnew": Xs.tolist()},
     "x-reference": {
-        "elbo": gpy_bound,
-        "Xnew": Xs.tolist(),
-        "mean": src["x-reference"]["mean"],
-        "var": src["x-reference"]["var"],
-        "oracle": "GPy collapsed dtcvar (examples/dtcvar_ard_data.yaml)",
-        # CIP-000B category B (deterministic sparse bound): atol + rtol * |elbo| = 1e-8 + 1e-6 * 24.55 = 2.46e-5
-        "tolerance": {"elbo": 2.5e-5, "mean": 1e-7, "var": 1e-5},
-        "x-note": "One layer, so there is no Monte Carlo term. q is the optimum of the whitened bound for these "
-                  "hyperparameters, so the ELBO and predictive equal the collapsed sparse GP (asserted at generation).",
+        "gpy@1.13.2": {
+            "elbo": gpy_bound,
+            "mean": src_ref["mean"],
+            "var": src_ref["var"],
+            "oracle": {"kind": "library", "framework": "gpy", "version": "1.13.2",
+                       "label": "GPy collapsed dtcvar (examples/dtcvar_ard_data.yaml)",
+                       "profile": "gpy@1.13.2"},
+            # CIP-000B category B (deterministic sparse bound): atol + rtol * |elbo| = 1e-8 + 1e-6 * 24.55 = 2.46e-5
+            "tolerance": {"elbo": 2.5e-5, "mean": 1e-7, "var": 1e-5},
+            "x-note": "One layer, so there is no Monte Carlo term. q is the optimum of the whitened bound for these "
+                      "hyperparameters, so the ELBO and predictive equal the collapsed sparse GP (asserted at generation).",
+        },
     },
 }
 path = out / "deep_one_layer.yaml"
@@ -215,14 +221,17 @@ doc2 = {
     "likelihood": {"type": "likelihoods.gaussian", "variance": sig2_2},
     "monte_carlo": {"num_samples": S2, "seed": 3},
     "data": {"X": X2.tolist(), "Y": Y2.tolist()},
+    "x-query": {"Xnew": Xs2.tolist(), "frozen_eps": eps2.reshape(-1).tolist()},
     "x-reference": {
-        "elbo": float(elbo2),
-        "Xnew": Xs2.tolist(),
-        "frozen_eps": eps2.reshape(-1).tolist(),
-        "oracle": "numpy reparameterised whitened bound with frozen eps (scripts/make_deep_goldens.py)",
-        "tolerance": {"elbo": 1e-6},
-        "x-note": "Check 3 of CIP-0008: the hidden-layer noise is frozen, so the bound is deterministic. "
-                  "No predictive reference: GPc predict draws its own samples (check 4).",
+        "independent@deep_frozen_eps": {
+            "elbo": float(elbo2),
+            "oracle": {"kind": "independent", "method": "deep_frozen_eps",
+                       "label": "numpy reparameterised whitened bound with frozen eps (scripts/make_deep_goldens.py)",
+                       "profile": "independent@deep_frozen_eps"},
+            "tolerance": {"elbo": 1e-6},
+            "x-note": "Check 3 of CIP-0008: the hidden-layer noise is frozen, so the bound is deterministic. "
+                      "No predictive reference: GPc predict draws its own samples (check 4).",
+        },
     },
 }
 for spec in layer_specs:

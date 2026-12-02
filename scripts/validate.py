@@ -138,6 +138,38 @@ def deep_errors(doc):
     return errs
 
 
+def reference_errors(doc, rel):
+    """CIP-000E: structured x-reference keys must name a declared profile with provenance."""
+    ref = doc.get("x-reference")
+    if not isinstance(ref, dict):
+        return []
+    sys.path.insert(0, str(root / "python"))
+    from gp_scuderia.references import is_structured_reference, load_profiles
+    if not is_structured_reference(ref):
+        return []
+    profiles, _ = load_profiles(root)
+    errs = []
+    for key, block in ref.items():
+        if key in ("Xnew", "frozen_eps") or not isinstance(block, dict):
+            continue
+        if key not in profiles:
+            errs.append("x-reference key %s is not a declared references/ profile" % key)
+            continue
+        oracle = block.get("oracle")
+        if not isinstance(oracle, dict):
+            errs.append("x-reference.%s.oracle must be an object with provenance" % key)
+        elif "profile" not in oracle and profiles[key]["oracle"].get("kind") == "library":
+            errs.append("x-reference.%s.oracle missing profile id" % key)
+    q = doc.get("x-query") or {}
+    needs_xnew = any(
+        isinstance(v, dict) and "mean" in v
+        for k, v in ref.items() if k not in ("Xnew", "frozen_eps")
+    )
+    if needs_xnew and "Xnew" not in q and "Xnew" not in ref:
+        errs.append("%s: structured reference with predictions needs x-query.Xnew" % rel)
+    return errs
+
+
 for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent").glob("*.*"),
                     *(root / "examples/inla").glob("*.*"), *(root / "examples/vi").glob("*.*"),
                     *(root / "examples/deep").glob("*.*")]):
@@ -150,7 +182,8 @@ for path in sorted([*(root / "examples").glob("*.*"), *(root / "examples/latent"
         print(f"FAIL {path.name}: {list(e.path)}: {e.message}"); failures += 1
     for u in sorted(unknown):
         print(f"FAIL {path.name}: type tag not in registry: {u}"); failures += 1
-    for msg in (latent_errors(doc) + vi_errors(doc) + integrate_errors(doc) + deep_errors(doc)) if not errs else []:
+    for msg in (latent_errors(doc) + vi_errors(doc) + integrate_errors(doc) + deep_errors(doc)
+                + reference_errors(doc, str(path.relative_to(root)))) if not errs else []:
         print(f"FAIL {path.name}: {msg}"); failures += 1
     if "data" in doc and "inducing_inputs" in doc and "latent" not in doc:
         d = doc["input_dim"]

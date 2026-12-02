@@ -144,7 +144,47 @@
     ]
   },
   "x-reference": {
-    "elbo": -7.129091879326959,
+    "gpflow@2.11.2": {
+      "elbo": -7.129091879326959,
+      "mean": [
+        0.18877532686669166,
+        0.6040817537671954,
+        0.7282459816475022
+      ],
+      "var": [
+        0.15313920283306537,
+        0.23916698853274487,
+        0.1979037718617681
+      ],
+      "latent_mean": [
+        -1.2137758272603618,
+        0.3657256577126909,
+        0.8795954704168953
+      ],
+      "oracle": {
+        "kind": "library",
+        "framework": "gpflow",
+        "version": "2.11.2",
+        "install": "ci/pinned-gpflow.txt",
+        "python": "3.11",
+        "convention": "gpflow-default",
+        "numpy": "1.26.4",
+        "scipy": "1.17.1",
+        "label": "GPflow SVGP",
+        "profile": "gpflow@2.11.2"
+      },
+      "tolerance": {
+        "elbo": 1e-06,
+        "mean": 1e-06,
+        "var": 1e-06,
+        "latent_mean": 1e-06
+      },
+      "x-quadrature": "gauss-hermite-100 in the independent check; GPflow uses its own quadrature",
+      "x-gpflow-quirk": "GPflow's default probit link is (1 - 2e-3) Phi(f) + 1e-3, 2e-3 off the wire format; this golden uses exact Phi.",
+      "x-note": "q is the optimum for these hyperparameters, stored as given; the ELBO is a deterministic check at q."
+    }
+  },
+  "x-query": {
     "Xnew": [
       [
         -2.0
@@ -155,31 +195,6 @@
       [
         1.7
       ]
-    ],
-    "mean": [
-      0.18877532686669166,
-      0.6040817537671954,
-      0.7282459816475022
-    ],
-    "var": [
-      0.15313920283306537,
-      0.23916698853274487,
-      0.1979037718617681
-    ],
-    "latent_mean": [
-      -1.2137758272603618,
-      0.3657256577126909,
-      0.8795954704168953
-    ],
-    "oracle": "GPflow SVGP",
-    "tolerance": {
-      "elbo": 1e-06,
-      "mean": 1e-06,
-      "var": 1e-06,
-      "latent_mean": 1e-06
-    },
-    "x-quadrature": "gauss-hermite-100 in the independent check; GPflow uses its own quadrature",
-    "x-gpflow-quirk": "GPflow's default probit link is (1 - 2e-3) Phi(f) + 1e-3, 2e-3 off the wire format; this golden uses exact Phi.",
-    "x-note": "q is the optimum for these hyperparameters, stored as given; the ELBO is a deterministic check at q."
+    ]
   }
 }

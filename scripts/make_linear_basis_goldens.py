@@ -58,11 +58,17 @@ for name, doc in GOLDENS.items():
     # data rows are lists of floats; X is already [[..]] for d = 2 and needs nesting for d = 1
     if doc["input_dim"] == 1:
         doc["data"]["X"] = [[x] if not isinstance(x, list) else x for x in doc["data"]["X"]]
-    ref = lb.reference_from_doc(doc, XNEW[doc["input_dim"]])
+    Xnew = XNEW[doc["input_dim"]]
+    ref = lb.reference_from_doc(doc, Xnew)
     ref.pop("beta")
-    ref["oracle"] = "numpy reference gp_scuderia.linear_basis (CIP-0009)"
+    ref["oracle"] = {
+        "kind": "independent", "method": "linear_basis",
+        "label": "numpy reference gp_scuderia.linear_basis (CIP-0009)",
+        "profile": "independent@linear_basis",
+    }
     ref["tolerance"] = {"log_likelihood": 1e-6, "mean": 1e-7, "var": 1e-7}  # GPy adds 1e-8 to the noise, shifting log p by ~1e-7
-    doc["x-reference"] = ref
+    doc["x-query"] = {"Xnew": Xnew}
+    doc["x-reference"] = {"independent@linear_basis": ref}
     p = root / "examples" / (name + ".yaml")
     dump(doc, p)
     to_json_twin(p)

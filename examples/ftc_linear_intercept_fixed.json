@@ -95,7 +95,35 @@
     }
   },
   "x-reference": {
-    "log_likelihood": -7.125202051146324,
+    "independent@linear_basis": {
+      "log_likelihood": -7.125202051146324,
+      "mean": [
+        1.376912112567278,
+        1.5633921920086387,
+        1.0416049620483443
+      ],
+      "var": [
+        0.5686816187662074,
+        0.17066504619311554,
+        0.41704024842776777
+      ],
+      "oracle": {
+        "kind": "independent",
+        "method": "linear_basis",
+        "generator": "scripts/make_linear_basis_goldens.py",
+        "numpy": "1.26.4",
+        "scipy": "1.12.0",
+        "label": "numpy reference gp_scuderia.linear_basis (CIP-0009)",
+        "profile": "independent@linear_basis"
+      },
+      "tolerance": {
+        "log_likelihood": 1e-06,
+        "mean": 1e-07,
+        "var": 1e-07
+      }
+    }
+  },
+  "x-query": {
     "Xnew": [
       [
         -1.0,
@@ -109,22 +137,6 @@
         2.0,
         1.5
       ]
-    ],
-    "mean": [
-      1.376912112567278,
-      1.5633921920086387,
-      1.0416049620483443
-    ],
-    "var": [
-      0.5686816187662074,
-      0.17066504619311554,
-      0.41704024842776777
-    ],
-    "oracle": "numpy reference gp_scuderia.linear_basis (CIP-0009)",
-    "tolerance": {
-      "log_likelihood": 1e-06,
-      "mean": 1e-07,
-      "var": 1e-07
-    }
+    ]
   }
 }

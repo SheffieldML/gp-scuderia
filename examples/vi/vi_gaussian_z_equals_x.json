@@ -192,7 +192,39 @@
     ]
   },
   "x-reference": {
-    "elbo": -6.815238472059063,
+    "gpflow@2.11.2": {
+      "elbo": -6.815238472059063,
+      "mean": [
+        -0.296704554597336,
+        0.16322055788878462,
+        -0.1623577280172377
+      ],
+      "var": [
+        0.17480729912757398,
+        0.1471678177878047,
+        1.1148870943377587
+      ],
+      "oracle": {
+        "kind": "library",
+        "framework": "gpflow",
+        "version": "2.11.2",
+        "install": "ci/pinned-gpflow.txt",
+        "python": "3.11",
+        "convention": "gpflow-default",
+        "numpy": "1.26.4",
+        "scipy": "1.17.1",
+        "label": "GPflow SVGP",
+        "profile": "gpflow@2.11.2"
+      },
+      "tolerance": {
+        "elbo": 1e-06,
+        "mean": 1e-06,
+        "var": 1e-06
+      },
+      "x-note": "Z = X and q is optimal, so elbo equals the exact log marginal likelihood (asserted at generation)."
+    }
+  },
+  "x-query": {
     "Xnew": [
       [
         -1.5
@@ -203,23 +235,6 @@
       [
         2.5
       ]
-    ],
-    "mean": [
-      -0.296704554597336,
-      0.16322055788878462,
-      -0.1623577280172377
-    ],
-    "var": [
-      0.17480729912757398,
-      0.1471678177878047,
-      1.1148870943377587
-    ],
-    "oracle": "GPflow SVGP",
-    "tolerance": {
-      "elbo": 1e-06,
-      "mean": 1e-06,
-      "var": 1e-06
-    },
-    "x-note": "Z = X and q is optimal, so elbo equals the exact log marginal likelihood (asserted at generation)."
+    ]
   }
 }

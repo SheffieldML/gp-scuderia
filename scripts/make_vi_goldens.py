@@ -88,12 +88,14 @@ assert abs(elbo - exact) < 1e-6 and abs(sgpr - exact) < 1e-6, (elbo, sgpr, exact
 Xnew = np.array([[-1.5], [0.2], [2.5]])
 mu, var = svgp.predict_y(tf.constant(Xnew))
 doc = head("dtcvar", X, Y, X, {"type": "likelihoods.gaussian", "variance": noise}, {"m": m_opt, "L": L_opt})
-doc["x-reference"] = {
-    "elbo": elbo, "Xnew": Xnew.tolist(), "mean": mu.numpy()[:, 0].tolist(), "var": var.numpy()[:, 0].tolist(),
-    "oracle": "GPflow SVGP",
+doc["x-query"] = {"Xnew": Xnew.tolist()}
+doc["x-reference"] = {"gpflow@2.11.2": {
+    "elbo": elbo, "mean": mu.numpy()[:, 0].tolist(), "var": var.numpy()[:, 0].tolist(),
+    "oracle": {"kind": "library", "framework": "gpflow", "version": "2.11.2",
+               "label": "GPflow SVGP", "profile": "gpflow@2.11.2"},
     "tolerance": {"elbo": 1e-6, "mean": 1e-6, "var": 1e-6},
     "x-note": "Z = X and q is optimal, so elbo equals the exact log marginal likelihood (asserted at generation).",
-}
+}}
 dump("vi_gaussian_z_equals_x.yaml", doc)
 print("gaussian: elbo %.10f exact %.10f sgpr %.10f" % (elbo, exact, sgpr))
 
@@ -132,14 +134,16 @@ Xnew = np.array([[-2.0], [0.0], [1.7]])
 mu, var = svgp.predict_y(tf.constant(Xnew))
 fmu, fvar = svgp.predict_f(tf.constant(Xnew))
 doc = head("dtcvar", X, Y, Z, {"type": "likelihoods.bernoulli", "link": "probit"}, {"m": q_mu, "L": q_sqrt})
-doc["x-reference"] = {
-    "elbo": elbo, "Xnew": Xnew.tolist(), "mean": mu.numpy()[:, 0].tolist(), "var": var.numpy()[:, 0].tolist(),
+doc["x-query"] = {"Xnew": Xnew.tolist()}
+doc["x-reference"] = {"gpflow@2.11.2": {
+    "elbo": elbo, "mean": mu.numpy()[:, 0].tolist(), "var": var.numpy()[:, 0].tolist(),
     "latent_mean": fmu.numpy()[:, 0].tolist(),
-    "oracle": "GPflow SVGP",
+    "oracle": {"kind": "library", "framework": "gpflow", "version": "2.11.2",
+               "label": "GPflow SVGP", "profile": "gpflow@2.11.2"},
     "tolerance": {"elbo": 1e-6, "mean": 1e-6, "var": 1e-6, "latent_mean": 1e-6},
     "x-quadrature": "gauss-hermite-100 in the independent check; GPflow uses its own quadrature",
     "x-gpflow-quirk": "GPflow's default probit link is (1 - 2e-3) Phi(f) + 1e-3, 2e-3 off the wire format; this golden uses exact Phi.",
     "x-note": "q is the optimum for these hyperparameters, stored as given; the ELBO is a deterministic check at q.",
-}
+}}
 dump("vi_bernoulli.yaml", doc)
 print("bernoulli: elbo %.10f numpy %.10f" % (elbo, ell - kl))

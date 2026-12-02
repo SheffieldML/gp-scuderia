@@ -13,26 +13,28 @@ root = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts")); sys.path.insert(0, str(root / "python"))
 import compare
 from gp_scuderia import load
-from gp_scuderia._common import UnsupportedByFramework
+from gp_scuderia.references import any_reference_record
 
 stub = pathlib.Path(tempfile.mkdtemp()) / "stub_runner.py"
 goldens = {p.stem: load(p) for p in sorted((root / "examples").glob("*.yaml"))}
+records = {n: any_reference_record(d) for n, d in goldens.items()}
 # Behaviour is selected by golden log-likelihood, which is unique per golden.
 crash, raise_, refuse = "ftc_icm", "ftc_lcm", "ftc_standardize"
 stub.write_text('''
 import os
 from gp_scuderia._common import UnsupportedByFramework
+from gp_scuderia.references import any_reference_record
 LL = %r
 def reference(doc, Xnew):
-    ll = doc["x-reference"]["log_likelihood"]
+    ref = any_reference_record(doc)
+    ll = ref["log_likelihood"]
     if ll == LL["crash"]: os._exit(3)
     if ll == LL["raise"]: raise RuntimeError("stub failure")
     if ll == LL["refuse"]: raise UnsupportedByFramework("stub refusal")
-    ref = doc["x-reference"]
     return {k: ref[k] for k in ("log_likelihood", "mean", "var")}
-''' % {"crash": goldens[crash]["x-reference"]["log_likelihood"],
-       "raise": goldens[raise_]["x-reference"]["log_likelihood"],
-       "refuse": goldens[refuse]["x-reference"]["log_likelihood"]})
+''' % {"crash": records[crash]["log_likelihood"],
+       "raise": records[raise_]["log_likelihood"],
+       "refuse": records[refuse]["log_likelihood"]})
 sys.path.insert(0, str(stub.parent))
 import os
 os.environ["PYTHONPATH"] = str(stub.parent) + os.pathsep + os.environ.get("PYTHONPATH", "")
@@ -53,7 +55,7 @@ def verify(kind, res, exact):
     check("[%s] exception becomes an error result" % kind, "stub failure" in res[raise_].get("error", ""))
     check("[%s] refusal passes through" % kind, res[refuse].get("refused") == "stub refusal")
     others = [n for n in goldens if n not in (crash, raise_, refuse)]
-    ref = lambda n: goldens[n]["x-reference"]["log_likelihood"]
+    ref = lambda n: records[n]["log_likelihood"]
     same = (lambda a, b: a == b) if exact else (lambda a, b: abs(a - b) <= 1e-12 * max(1.0, abs(b)))
     check("[%s] other %d tasks intact after the crash" % (kind, len(others)),
           all(same(res[n]["log_likelihood"], ref(n)) for n in others))
@@ -64,7 +66,7 @@ import shutil, subprocess
 has_r = bool(shutil.which("Rscript")) and subprocess.run(["Rscript", "--vanilla", "-e", "library(jsonlite)"], capture_output=True).returncode == 0
 if has_r:
     # The R stub reads the same goldens through jsonlite, which keeps 15 significant digits.
-    ll = lambda n: repr(goldens[n]["x-reference"]["log_likelihood"])
+    ll = lambda n: repr(records[n]["log_likelihood"])
     os.environ.update(GPSCUDERIA_STUB_CRASH=ll(crash), GPSCUDERIA_STUB_RAISE=ll(raise_), GPSCUDERIA_STUB_REFUSE=ll(refuse))
     extra = {}
     runner = {"kind": "r", "script": "R/stub/runStub.R"}
@@ -77,7 +79,7 @@ else:
 
 julia = os.environ.get("JULIA", "julia")
 if shutil.which(julia):
-    ll = lambda n: repr(goldens[n]["x-reference"]["log_likelihood"])
+    ll = lambda n: repr(records[n]["log_likelihood"])
     os.environ.update(GPSCUDERIA_STUB_CRASH=ll(crash), GPSCUDERIA_STUB_RAISE=ll(raise_), GPSCUDERIA_STUB_REFUSE=ll(refuse))
     extra = {}
     runner = {"kind": "julia", "script": "julia/stub/runStub.jl"}

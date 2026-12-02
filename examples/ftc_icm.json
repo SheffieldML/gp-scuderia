@@ -94,7 +94,43 @@
     ]
   },
   "x-reference": {
-    "log_likelihood": -4.832207476301136,
+    "gpy@1.13.2": {
+      "log_likelihood": -4.832207476301136,
+      "mean": [
+        0.2897090958962461,
+        0.015638609656014667,
+        0.1878328369239741
+      ],
+      "var": [
+        0.18652633770226282,
+        0.32399189219743696,
+        0.4606941108172395
+      ],
+      "oracle": {
+        "kind": "library",
+        "framework": "gpy",
+        "version": "1.13.2",
+        "install": "ci/pinned-gpy.txt",
+        "python": "3.11",
+        "convention": "gpy-legacy",
+        "numpy": "1.26.4",
+        "scipy": "1.12.0",
+        "label": "GPy",
+        "jitter": {
+          "exact": 1e-08,
+          "vardtc_kuu": 1e-08,
+          "fitc_kuu": 1e-06
+        },
+        "profile": "gpy@1.13.2"
+      },
+      "tolerance": {
+        "log_likelihood": 0.0001,
+        "mean": 1e-07,
+        "var": 1e-05
+      }
+    }
+  },
+  "x-query": {
     "Xnew": [
       [
         0.7,
@@ -108,27 +144,6 @@
         3.0,
         1.0
       ]
-    ],
-    "mean": [
-      0.2897090958962461,
-      0.015638609656014667,
-      0.1878328369239741
-    ],
-    "var": [
-      0.18652633770226282,
-      0.32399189219743696,
-      0.4606941108172395
-    ],
-    "oracle": "GPy",
-    "oracle_jitter": {
-      "exact": 1e-08,
-      "vardtc_kuu": 1e-08,
-      "fitc_kuu": 1e-06
-    },
-    "tolerance": {
-      "log_likelihood": 0.0001,
-      "mean": 1e-07,
-      "var": 1e-05
-    }
+    ]
   }
 }

@@ -7,8 +7,23 @@ using .GPScuderia: refuse
 
 hit(env, ll) = abs(ll - parse(Float64, ENV[env])) < 1e-9
 
-function reference(doc)
+# Unwrap structured x-reference.<profile> (CIP-000E) or accept a legacy flat block.
+function ref_record(doc)
     ref = doc["x-reference"]
+    if haskey(ref, "log_likelihood") || haskey(ref, "elbo")
+        return ref
+    end
+    for (k, v) in ref
+        if k in ("Xnew", "frozen_eps"); continue; end
+        if isa(v, AbstractDict) && (haskey(v, "log_likelihood") || haskey(v, "elbo"))
+            return v
+        end
+    end
+    error("no numeric x-reference record")
+end
+
+function reference(doc)
+    ref = ref_record(doc)
     ll = ref["log_likelihood"]
     hit("GPSCUDERIA_STUB_CRASH", ll) && exit(3)
     hit("GPSCUDERIA_STUB_RAISE", ll) && error("stub failure")

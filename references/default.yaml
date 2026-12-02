@@ -1,0 +1,8 @@
+id: default
+description: Default reference profile per golden when compare.py --against is omitted
+select:
+  - {match: "examples/vi/*.yaml", profile: gpflow@2.11.2}
+  - {match: "examples/inla/*.yaml", profile: independent@quadrature}
+  - {match: "examples/deep/deep_two_layer.yaml", profile: independent@deep_frozen_eps}
+  - {match: "examples/ftc_linear_*.yaml", profile: independent@linear_basis}
+  - {match: "examples/**/*.yaml", profile: gpy@1.13.2}

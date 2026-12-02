@@ -83,7 +83,16 @@ data:
   - [0.2]
   - [-0.4]
 x-reference:
-  elbo: -35.02977107905078
+  independent@deep_frozen_eps:
+    elbo: -35.02977107905078
+    oracle: {kind: independent, method: deep_frozen_eps, generator: scripts/make_deep_goldens.py,
+      numpy: 1.26.4, scipy: 1.12.0, label: numpy reparameterised whitened bound with
+        frozen eps (scripts/make_deep_goldens.py), profile: independent@deep_frozen_eps}
+    tolerance: {elbo: 1.0e-06}
+    x-note: 'Check 3 of CIP-0008: the hidden-layer noise is frozen, so the bound is
+      deterministic. No predictive reference: GPc predict draws its own samples (check
+      4).'
+x-query:
   Xnew:
   - [0.0, 0.0]
   - [0.5, -0.5]
@@ -101,8 +110,3 @@ x-reference:
     -1.040741, 0.481125, -1.027044, -0.230491, -2.221903, 0.241929, 0.207765, 0.42034,
     0.268349, 2.06985, 0.241174, 0.720319, 1.513275, 0.484139, 0.218221, -0.66231,
     -0.257266, -1.185576, -2.428533, 0.489289, 2.16538]
-  oracle: numpy reparameterised whitened bound with frozen eps (scripts/make_deep_goldens.py)
-  tolerance: {elbo: 1.0e-06}
-  x-note: 'Check 3 of CIP-0008: the hidden-layer noise is frozen, so the bound is
-    deterministic. No predictive reference: GPc predict draws its own samples (check
-    4).'

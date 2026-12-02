@@ -16,14 +16,17 @@ fw = load(root / "frameworks" / ("%s.yaml" % sys.argv[1]))
 # approximations at all (GPflux, deep route only) has none.
 supported = {x if isinstance(x, str) else next(iter(x)) for x in fw["capabilities"].get("approximations", [])}
 A = importlib.import_module("gp_scuderia.%s_adapter" % sys.argv[1])
+from gp_scuderia.references import select_reference
 base = load(root / "examples" / "fitc_matern52.yaml")
+_, _ref, query = select_reference(base, golden_rel="examples/fitc_matern52.yaml", root=root)
+Xnew = query["Xnew"]
 bad = 0
 for tag in ("dtc", "pitc"):
     if tag in supported:
         continue
     doc = copy.deepcopy(base); doc["approximation"] = tag
     try:
-        A.reference(doc, doc["x-reference"]["Xnew"])
+        A.reference(doc, Xnew)
         print("FAIL %s: %s ran without refusing" % (sys.argv[1], tag)); bad += 1
     except UnsupportedByFramework:
         print("ok   %s refuses approximation %s" % (sys.argv[1], tag))
