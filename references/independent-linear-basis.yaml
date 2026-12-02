@@ -1,0 +1,14 @@
+id: independent@linear_basis
+description: Exact linear-basis algebra reference (CIP-0009)
+status: active
+oracle:
+  kind: independent
+  method: linear_basis
+  generator: scripts/make_linear_basis_goldens.py
+  numpy: "1.26.4"
+  scipy: "1.12.0"
+operations: [log_likelihood, predict]
+goldens:
+  include:
+    - examples/ftc_linear_*.yaml
+independent_checks: []

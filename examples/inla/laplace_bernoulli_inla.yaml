@@ -69,9 +69,21 @@ data:
   - [0.0]
   - [0.0]
 x-reference:
-  oracle: 'scripts/check_inla_hyperparameters.py: dense quadrature over log(theta)
-    of the Laplace log marginal likelihood plus the log prior (numpy and scipy only),
-    6441 points, mass on the box edge 2e-07'
+  independent@quadrature:
+    oracle: {kind: independent, method: dense_quadrature, generator: scripts/check_inla_hyperparameters.py,
+      numpy: 1.26.4, scipy: 1.12.0, label: 'scripts/check_inla_hyperparameters.py:
+        dense quadrature over log(theta) of the Laplace log marginal likelihood plus
+        the log prior (numpy and scipy only), 6441 points, mass on the box edge 2e-07',
+      profile: independent@quadrature}
+    latent_mean: [0.527726, 1.107014, -0.517434, -0.674759, 0.148491, 0.592545, -0.800801,
+      -0.726617]
+    latent_var: [2.577917, 1.507678, 0.613256, 0.373617, 0.951926, 0.566256, 0.953088,
+      2.289126]
+    hyperparameters:
+      lengthscale: {mean: 0.770647, sd: 0.865013}
+      variance: {mean: 2.871803, sd: 2.906112}
+    tolerance: {latent_mean: 0.05, latent_var: 0.05, hyper_mean_in_sd: 0.25}
+x-query:
   Xnew:
   - [-3.5]
   - [-2.5]
@@ -81,11 +93,3 @@ x-reference:
   - [1.5]
   - [2.5]
   - [3.5]
-  latent_mean: [0.527726, 1.107014, -0.517434, -0.674759, 0.148491, 0.592545, -0.800801,
-    -0.726617]
-  latent_var: [2.577917, 1.507678, 0.613256, 0.373617, 0.951926, 0.566256, 0.953088,
-    2.289126]
-  hyperparameters:
-    lengthscale: {mean: 0.770647, sd: 0.865013}
-    variance: {mean: 2.871803, sd: 2.906112}
-  tolerance: {latent_mean: 0.05, latent_var: 0.05, hyper_mean_in_sd: 0.25}

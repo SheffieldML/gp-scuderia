@@ -69,10 +69,13 @@ def laplace(doc, Xnew):
     return ll, mu, s2, mean, var
 
 
+from gp_scuderia.references import select_reference
 bad = 0
 for p in sorted((root / "examples").glob("laplace_*.yaml")):
-    doc = load(p); ref = doc["x-reference"]; tol = ref["tolerance"]
-    ll, mu, s2, mean, var = laplace(doc, np.array(ref["Xnew"], float))
+    rel = str(p.relative_to(root))
+    doc = load(p); _, ref, query = select_reference(doc, golden_rel=rel, root=root)
+    tol = ref["tolerance"]
+    ll, mu, s2, mean, var = laplace(doc, np.array(query["Xnew"], float))
     d = [abs(ll - ref["log_likelihood"]), np.abs(mu - ref["latent_mean"]).max(),
          np.abs(s2 - ref["latent_var"]).max(), np.abs(mean - ref["mean"]).max(),
          np.abs(var - ref["var"]).max()]

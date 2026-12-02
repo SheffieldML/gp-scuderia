@@ -3,7 +3,15 @@ import numpy as np
 
 
 class UnsupportedByFramework(NotImplementedError):
-    """The wire document describes something this framework cannot realise exactly."""
+    """The wire document describes something this framework cannot realise exactly.
+
+    Carries a `refusal` attribute so the process runner treats it the same way as
+    a loader's `Refused` (CIP-000D).
+    """
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.refusal = reason
 
 
 def target_transform(doc):
@@ -58,8 +66,9 @@ def deep_frozen_noise(doc):
 
     eps is (S, N, E) with E the total hidden width, and offsets[ell] is where hidden layer ell's
     columns start; both are None for a one-layer model, whose ELBO is deterministic. A multi-layer
-    model needs frozen noise (x-reference.frozen_eps): without it the ELBO is a Monte Carlo estimate
-    and no deterministic reference exists (CIP-0008 checks 2 and 4). The refusals match GPc's.
+    model needs frozen noise (x-query.frozen_eps, with legacy x-reference.frozen_eps fallback):
+    without it the ELBO is a Monte Carlo estimate and no deterministic reference exists
+    (CIP-0008 checks 2 and 4). The refusals match GPc's.
     """
     layers = doc["layers"]
     if doc["likelihood"]["type"] != "likelihoods.gaussian":
@@ -70,13 +79,15 @@ def deep_frozen_noise(doc):
         raise UnsupportedByFramework("non-zero mean map on the final deep_gp layer")
     if len(layers) == 1:
         return None, None
-    ref = doc.get("x-reference", {})
-    if "frozen_eps" not in ref:
+    q = doc.get("x-query") or {}
+    ref = doc.get("x-reference") or {}
+    eps_src = q if "frozen_eps" in q else ref
+    if "frozen_eps" not in eps_src:
         raise UnsupportedByFramework("multi-layer deep_gp without frozen hidden-layer noise is a Monte Carlo estimate")
     widths = [layer["output_dim"] for layer in layers[:-1]]
     offsets = [int(o) for o in np.concatenate([[0], np.cumsum(widths)[:-1]])]
     N = len(doc["data"]["X"])
-    eps = np.asarray(ref["frozen_eps"], float).reshape(-1, N, int(sum(widths)))
+    eps = np.asarray(eps_src["frozen_eps"], float).reshape(-1, N, int(sum(widths)))
     return eps, offsets
 
 

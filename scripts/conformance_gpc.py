@@ -6,6 +6,7 @@ Reports (rather than hides) documented divergences.
 import pathlib, sys, copy
 import numpy as np
 from gp_scuderia import load
+from gp_scuderia.references import select_reference
 from gpc import interchange as I
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -16,12 +17,17 @@ def check(cond, msg):
     print(("ok   " if cond else "FAIL ") + msg)
     bad += (not cond)
 
+def _ref(name):
+    rel = "examples/%s.yaml" % name
+    doc = load(root / rel)
+    _, ref, query = select_reference(doc, golden_rel=rel, root=root)
+    return doc, ref, query
+
 for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_matern52",
              "ftc_standardize", "dtcvar_mean_constant", "ftc_icm", "ftc_lcm"]:
-    doc = load(root / "examples" / (name + ".yaml"))
-    ref = doc["x-reference"]; tol = ref["tolerance"]
+    doc, ref, query = _ref(name); tol = ref["tolerance"]
     m = I.from_wire(doc)
-    g = I.reference(m, ref["Xnew"])
+    g = I.reference(m, query["Xnew"])
     dl = abs(g["log_likelihood"] - ref["log_likelihood"])
     dm = np.abs(np.array(g["mean"]) - ref["mean"]).max()
     dv = np.abs(np.array(g["var"]) - ref["var"]).max()
@@ -46,10 +52,9 @@ for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_mate
 
 # Non-Gaussian: GPc's own Laplace (CIP-0033/CIP-003A) against GPy and the independent numpy check.
 for name in ["laplace_bernoulli", "laplace_poisson"]:
-    doc = load(root / "examples" / (name + ".yaml"))
-    ref = doc["x-reference"]; tol = ref["tolerance"]
+    doc, ref, query = _ref(name); tol = ref["tolerance"]
     m = I.from_wire(doc)
-    g = I.reference(m, ref["Xnew"])
+    g = I.reference(m, query["Xnew"])
     d = [abs(g["log_likelihood"] - ref["log_likelihood"]),
          np.abs(np.array(g["mean"]) - ref["mean"]).max(), np.abs(np.array(g["var"]) - ref["var"]).max(),
          np.abs(np.array(g["latent_mean"]) - ref["latent_mean"]).max(),
@@ -72,9 +77,9 @@ except Exception as e:
     check(True, "rejects fractional Poisson count (%s)" % type(e).__name__)
 
 # CIP-0027 default is unchanged: without the opt-in a trainable White owns the noise.
-doc = load(root / "examples" / "ftc_rbf_white.yaml")
+doc, ref, _query = _ref("ftc_rbf_white")
 m = I.from_wire(doc); m.set_allow_white_and_noise(False)
-check(abs(-m.objective() - doc["x-reference"]["log_likelihood"]) > 0.1,
+check(abs(-m.objective() - ref["log_likelihood"]) > 0.1,
       "default (CIP-0027) noise ownership preserved without opt-in")
 
 # Negative tests: refuse rather than guess.

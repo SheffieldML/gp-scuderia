@@ -1,0 +1,9 @@
+# Placeholder pin for the gpy@1.16.0 reference profile (CIP-000E).
+# Replace with released wheels once GPy 1.16.0 ships; until then do not use
+# scripts/make_references.py --profile gpy@1.16.0 in CI.
+GPy==1.16.0
+paramz==0.9.6
+numpy==2.1.3
+scipy==1.14.1
+PyYAML==6.0.4
+jsonschema==4.26.0

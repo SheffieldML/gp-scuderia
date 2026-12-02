@@ -34,12 +34,16 @@ mean:
     - [0, 1]
   beta: {mode: profiled}
 x-reference:
-  log_likelihood: -5.361925652852492
+  independent@linear_basis:
+    log_likelihood: -5.361925652852492
+    mean: [1.7546025025452374, 1.4083726796539289, 1.2781393137408212]
+    var: [0.6919417580243572, 0.17907844082923655, 0.6113736917191349]
+    oracle: {kind: independent, method: linear_basis, generator: scripts/make_linear_basis_goldens.py,
+      numpy: 1.26.4, scipy: 1.12.0, label: numpy reference gp_scuderia.linear_basis
+        (CIP-0009), profile: independent@linear_basis}
+    tolerance: {log_likelihood: 1.0e-06, mean: 1.0e-07, var: 1.0e-07}
+x-query:
   Xnew:
   - [-1.0, 0.0]
   - [0.5, 0.5]
   - [2.0, 1.5]
-  mean: [1.7546025025452374, 1.4083726796539289, 1.2781393137408212]
-  var: [0.6919417580243572, 0.17907844082923655, 0.6113736917191349]
-  oracle: numpy reference gp_scuderia.linear_basis (CIP-0009)
-  tolerance: {log_likelihood: 1.0e-06, mean: 1.0e-07, var: 1.0e-07}

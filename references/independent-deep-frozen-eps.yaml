@@ -1,0 +1,14 @@
+id: independent@deep_frozen_eps
+description: Reparameterised whitened deep-GP bound with frozen hidden-layer noise
+status: active
+oracle:
+  kind: independent
+  method: deep_frozen_eps
+  generator: scripts/make_deep_goldens.py
+  numpy: "1.26.4"
+  scipy: "1.12.0"
+operations: [elbo]
+goldens:
+  include:
+    - examples/deep/deep_two_layer.yaml
+independent_checks: []

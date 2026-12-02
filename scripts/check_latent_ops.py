@@ -77,7 +77,9 @@ A.KUU_JITTER = None
 check("bound_without_kl at S -> 0 equals dtcvar log likelihood (%.2e)" % abs(b0 - ll), abs(b0 - ll) < 1e-5)
 check("kl is reported separately", abs(b["kl"] - 0.5 * np.sum(mu ** 2 + S - np.log(S) - 1)) < 1e-12)
 
-ref, tol = doc["x-reference"], doc["x-reference"]["tolerance"]
+from gp_scuderia.references import select_reference
+_, ref, _query = select_reference(doc, golden_rel="examples/latent/bgplvm_rbf_ard.yaml", root=root)
+tol = ref["tolerance"]
 check("golden bound_without_kl reproduces within %.0e" % tol["bound_without_kl"], abs(b["bound_without_kl"] - ref["bound_without_kl"]) <= tol["bound_without_kl"])
 check("golden kl reproduces within %.0e" % tol["kl"], abs(b["kl"] - ref["kl"]) <= tol["kl"])
 check("golden psi statistics reproduce within %.0e" % tol["psi"],

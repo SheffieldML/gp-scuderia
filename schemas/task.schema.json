@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "gp-scuderia runner task file",
-  "description": "Input to a framework runner: which goldens to run. The runner reads each golden's own x-reference.Xnew.",
+  "description": "Input to a framework runner: which goldens to run. The runner reads each golden's x-query.Xnew, falling back to legacy x-reference.Xnew (CIP-000E).",
   "type": "object",
   "required": [
     "schema",

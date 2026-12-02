@@ -1,0 +1,15 @@
+id: independent@quadrature
+description: Dense numerical quadrature reference for INLA hyperparameter posteriors
+status: active
+oracle:
+  kind: independent
+  method: dense_quadrature
+  generator: scripts/check_inla_hyperparameters.py
+  numpy: "1.26.4"
+  scipy: "1.12.0"
+operations: [latent, hyperparameters]
+goldens:
+  include:
+    - examples/inla/*.yaml
+independent_checks:
+  - inla_quadrature

@@ -1,0 +1,17 @@
+id: gpflow@2.11.2
+description: GPflow SVGP reference for variational goldens under examples/vi
+status: active
+oracle:
+  kind: library
+  framework: gpflow
+  version: "2.11.2"
+  install: ci/pinned-gpflow.txt
+  python: "3.11"
+  convention: gpflow-default
+  numpy: "1.26.4"
+  scipy: "1.17.1"
+operations: [elbo, predict]
+goldens:
+  include:
+    - examples/vi/*.yaml
+independent_checks: []
