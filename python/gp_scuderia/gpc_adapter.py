@@ -5,11 +5,6 @@ from ._common import UnsupportedByFramework
 def _deep_reference(doc, Xnew):
     """A models.deep_gp document (CIP-0008): the bound is the ELBO, which GPc's objective reports negated."""
     from gpc import interchange as I
-    from ._common import UnsupportedByFramework
-    def has_linear(k):
-        return k["type"] == "kern.linear" or any(has_linear(q) for q in k.get("parts", []))
-    if any(has_linear(layer["kernel"]) for layer in doc["layers"]):
-        raise UnsupportedByFramework("the GPc interchange reader has no kern.linear yet")
     import numpy as np
     model = I.from_wire(doc)
     ref = doc.get("x-reference", {})
@@ -38,16 +33,14 @@ def reference(doc, Xnew):
         raise UnsupportedByFramework("GPc fits hyperparameters by optimisation; it has no hyperparameter integration")
     if doc.get("mean", {}).get("type") == "mean.linear_basis":
         # GPc has a constant mean and bias and linear kernels only. A realisable Gaussian
-        # prior on the coefficients is rewritten as an exact kernel; anything else raises
-        # UnsupportedByFramework.
+        # prior on the coefficients is rewritten as an exact kernel (CIP-0009 / CIP-0016);
+        # anything else raises UnsupportedByFramework. CInterchange also performs this
+        # rewrite; the adapter keeps kernel_form so older gpc builds still see the same
+        # document shape before from_wire.
         try:
             doc = kernel_form(doc)
         except NotKernelForm as e:
             raise UnsupportedByFramework(str(e))
-        def has_linear(k):
-            return k["type"] == "kern.linear" or any(has_linear(q) for q in k.get("parts", []))
-        if has_linear(doc["kernel"]):
-            raise UnsupportedByFramework("the GPc interchange reader has no kern.linear yet")
     return I.reference(I.from_wire(doc), Xnew)
 
 
