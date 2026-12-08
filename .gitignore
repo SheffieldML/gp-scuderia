@@ -8,3 +8,4 @@ __pycache__/
 .rlib/
 .julia-dist/
 .julia-depot/
+results/

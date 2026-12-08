@@ -1,6 +1,6 @@
 # Benchmark suite
 
-The benchmark suite (`benchmarks/*.yaml`, driven by `scripts/benchmarks.py`) measures accuracy, numerical stability, gradient agreement, sparse-approximation invariants, GP-LVM quantities, and evaluation timing at fixed wire parameters — before training/optimisation protocols are introduced.
+The benchmark suite (`benchmarks/*.yaml`, driven by `scripts/benchmarks.py`) measures accuracy, numerical stability, gradient agreement, sparse-approximation invariants, GP-LVM quantities, and evaluation timing at fixed wire parameters (CIP-0005). An experimental **trained** bake-off (CIP-000F) sits beside that suite; it is not part of the PR gate.
 
 ## Benchmark catalogue
 
@@ -51,3 +51,53 @@ python scripts/benchmarks.py generate --out deep-data --tier deep
 - **Oracle jitter conventions:** GPy 1.13.2 adds a hard-coded `1e-8` jitter to the noise variance in exact inference and uses a `1e-6` `Kuu` jitter floor in sparse approximations. Goldens record `x-reference.oracle_jitter` and `x-reference.oracle_features`, allowing newer GPy releases to reproduce older goldens and letting benchmarks gate `known` deviations only when the oracle lacks explicit jitter control.
 - **Timing protocol:** runners report both `seconds_cold` (first evaluation, including JIT/precompilation for GPJax and Julia) and warm median times over repeated evaluations, measured under `threads=1` and `threads=all`.
 - **Tolerances:** numerical agreement tolerances follow the four-category framework in CIP-000B (Category A: exact analytic `1e-10`/`1e-8`; Category B: variational/ELBO `1e-8`/`1e-6`; Category C: iterative/Laplace `1e-6`/`1e-4`; Category D: posterior moments for INLA/MCMC).
+
+## Experimental: CWM-style SoD / FITC / Hybrid bake-off (CIP-000F)
+
+CIP-0005 answers questions at **fixed** wire parameters. It cannot test whether Subset of Data (SoD) still beats FITC on a **hyperparameter-learning time** budget — the Chalupka, Williams and Murray (JMLR 2013) claim. [CIP-000F](../cip/cip000F.md) adds a GPy-only trained bake-off as Slice 1 of that work. Outputs under `results/` are gitignored; timing and scores are **informational and must not gate CI** (same policy as suite timing).
+
+Relation to the rest of the programme:
+
+- **CIP-0005 / this suite:** fixed-parameter conformance and scaling; unchanged.
+- **CIP-000F Slice 1:** GPy-local fit loop in `scripts/bakeoff_sod_fitc.py` (no runner `fit` yet).
+- **CIP-0004 training sub-CIP / Slice 2:** migrate the bake-off onto a multi-framework `fit` contract and fold SoD/Hybrid into the A2 pilot matrix.
+
+### Methods and metrics
+
+| Method | What it does |
+|--------|----------------|
+| `sod` | Exact GP on an *m*-point random training subset; type-II ML; predict with that model |
+| `fitc` | FITC on all *n* points with the same *m* inducing locations; type-II ML; FITC predict |
+| `hybrid` | Optimise under SoD; copy kernel/noise into FITC with the same *Z*; one FITC precompute; no further hyper search |
+
+Scores: **SMSE** and **MSLL** (paper fidelity), **NLPD** and **RMSE** (CIP-0004). Costs: **hyperparameter-learning seconds** and **test seconds per point** (predictive variances included).
+
+### How to run
+
+Use the GPy environment (`.venv-gpy`). Smoke mode is for a quick deterministic check; the default grid is the first-wave size (*n* ≈ 2k, larger *m*).
+
+```bash
+# Smoke (tiny n, m in {8,16,32}, one seed)
+.venv-gpy/bin/python scripts/bakeoff_sod_fitc.py --smoke \
+  --out results/bakeoff_smoke.json \
+  --dump-wire results/bakeoff_smoke_wire
+
+# First-wave grid (optional wire dumps)
+.venv-gpy/bin/python scripts/bakeoff_sod_fitc.py \
+  --out results/bakeoff_sod_fitc.json \
+  --dump-wire results/bakeoff_wire
+```
+
+Useful flags: `--methods sod fitc hybrid`, `--seeds 0 1 2`, `--max-iters N`.
+
+### Output artefacts
+
+- `*.json` — long table under `rows` (`schema: cip000F.bakeoff.v1`), one row per (task, method, *m*, seed).
+- `*.csv` — same rows for plotting error-versus-time curves.
+- Optional `--dump-wire` YAML — fitted models via `gpy_adapter.to_wire` for later oracle audit.
+
+### Slice 1 finding (informational)
+
+On the first-wave grid (162 rows under `results/bakeoff_sod_fitc.*`), **equal-*m* FITC always wins median NLPD**, while **Hybrid (and sometimes larger-*m* SoD) wins most time-matched comparisons** against FITC's wall clock — the CWM training-time claim holds on modern GPy, led by Hybrid. FITC still edges the largest budgets. See CIP-000F for the full table and the pause before Slice 2.
+
+Plot **NLPD or MSLL against hyperparameter-learning time** (and separately against test time per point) from the CSV when revisiting the curves.
