@@ -31,6 +31,10 @@ jobs:
       - run: python scripts/record_check.py results/latent_ops.json latent-ops "Latent-variable operations - contract v3 schemas, psi statistics against Monte Carlo, bound collapses to dtcvar" -- python scripts/check_latent_ops.py
       - run: python scripts/record_check.py results/inla_golden.json inla-golden "INLA golden - stored x-reference matches a fresh quadrature reference" -- python scripts/check_inla_hyperparameters.py --golden examples/inla/laplace_bernoulli_inla.yaml
       - run: python scripts/compare.py gpy --mode pinned --against gpy@1.13.2 --json results/gpy-pinned.json
+      - run: |
+          python -m venv .venv-gpy116
+          .venv-gpy116/bin/pip install -r ci/pinned-gpy-1.16.0.txt
+          .venv-gpy116/bin/python scripts/compare.py gpy --mode pinned --against gpy@1.16.0 --json results/gpy-pinned-1.16.0.json
       - run: python scripts/benchmarks.py generate --out bench-data --tier pr
       - run: python scripts/benchmarks.py run gpy --data bench-data --mode pinned --json results/bench-gpy-pinned.json
       - uses: actions/upload-artifact@v4

@@ -151,8 +151,9 @@
       ]
     ]
   },
+  "x-query": {},
   "x-reference": {
-    "gpy@1.13.2": {
+    "gpy@1.16.0": {
       "bound_without_kl": -250.55083430561837,
       "kl": 14.308837904979788,
       "psi0": [
@@ -244,21 +245,20 @@
       "oracle": {
         "kind": "library",
         "framework": "gpy",
-        "version": "1.13.2",
-        "install": "ci/pinned-gpy.txt",
+        "version": "1.16.0",
+        "install": "ci/pinned-gpy-1.16.0.txt",
         "python": "3.11",
-        "convention": "gpy-legacy",
-        "numpy": "1.26.4",
-        "scipy": "1.12.0",
-        "label": "GPy",
-        "profile": "gpy@1.13.2"
+        "convention": "gpy-default",
+        "numpy": "2.4.6",
+        "scipy": "1.17.1",
+        "profile": "gpy@1.16.0"
       },
       "tolerance": {
         "bound_without_kl": 0.0001,
         "kl": 1e-10,
-        "psi": 1e-08
+        "psi": 1e-08,
+        "category": "A"
       }
     }
-  },
-  "x-query": {}
+  }
 }

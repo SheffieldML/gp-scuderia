@@ -43,7 +43,10 @@ from gp_scuderia.references import select_reference
 X = np.asarray(src["data"]["X"], dtype=float)
 y = np.asarray(src["data"]["Y"], dtype=float)
 Z = np.asarray(src["inducing_inputs"], dtype=float)
-_, src_ref, src_query = select_reference(src, golden_rel="examples/dtcvar_ard_data.yaml", root=root)
+_, src_ref, src_query = select_reference(
+    src, profile_id="gpy@1.13.2", golden_rel="examples/dtcvar_ard_data.yaml", root=root)
+_, src_ref_116, _ = select_reference(
+    src, profile_id="gpy@1.16.0", golden_rel="examples/dtcvar_ard_data.yaml", root=root)
 Xs = np.asarray(src_query["Xnew"], dtype=float)
 N, M = X.shape[0], Z.shape[0]
 
@@ -118,6 +121,18 @@ doc = {
                        "profile": "gpy@1.13.2"},
             # CIP-000B category B (deterministic sparse bound): atol + rtol * |elbo| = 1e-8 + 1e-6 * 24.55 = 2.46e-5
             "tolerance": {"elbo": 2.5e-5, "mean": 1e-7, "var": 1e-5},
+            "x-note": "One layer, so there is no Monte Carlo term. q is the optimum of the whitened bound for these "
+                      "hyperparameters, so the ELBO and predictive equal the collapsed sparse GP (asserted at generation).",
+        },
+        "gpy@1.16.0": {
+            "elbo": float(src_ref_116["log_likelihood"]),
+            "mean": src_ref_116["mean"],
+            "var": src_ref_116["var"],
+            "oracle": {"kind": "library", "framework": "gpy", "version": "1.16.0",
+                       "install": "ci/pinned-gpy-1.16.0.txt",
+                       "label": "GPy collapsed dtcvar (examples/dtcvar_ard_data.yaml)",
+                       "profile": "gpy@1.16.0"},
+            "tolerance": {"elbo": 2.5e-5, "mean": 1e-7, "var": 1e-5, "category": "B"},
             "x-note": "One layer, so there is no Monte Carlo term. q is the optimum of the whitened bound for these "
                       "hyperparameters, so the ELBO and predictive equal the collapsed sparse GP (asserted at generation).",
         },

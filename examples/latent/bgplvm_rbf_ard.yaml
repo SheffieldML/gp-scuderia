@@ -43,8 +43,9 @@ data:
   - [-0.02, -0.008, -0.787]
   - [0.509, -0.925, 0.638]
   - [0.388, -0.593, 0.596]
+x-query: {}
 x-reference:
-  gpy@1.13.2:
+  gpy@1.16.0:
     bound_without_kl: -250.55083430561837
     kl: 14.308837904979788
     psi0: [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5]
@@ -62,8 +63,6 @@ x-reference:
     - [3.5231043540264375, 2.977363392055091, 2.5871654623792404, 3.8200917999659483]
     - [3.236138253801952, 2.5871654623792404, 4.172271642924654, 3.9864117619369908]
     - [4.697912139130769, 3.8200917999659483, 3.9864117619369908, 5.352605878780896]
-    oracle: {kind: library, framework: gpy, version: 1.13.2, install: ci/pinned-gpy.txt,
-      python: '3.11', convention: gpy-legacy, numpy: 1.26.4, scipy: 1.12.0, label: GPy,
-      profile: gpy@1.13.2}
-    tolerance: {bound_without_kl: 0.0001, kl: 1.0e-10, psi: 1.0e-08}
-x-query: {}
+    oracle: {kind: library, framework: gpy, version: 1.16.0, install: ci/pinned-gpy-1.16.0.txt,
+      python: '3.11', convention: gpy-default, numpy: 2.4.6, scipy: 1.17.1, profile: gpy@1.16.0}
+    tolerance: {bound_without_kl: 0.0001, kl: 1.0e-10, psi: 1.0e-08, category: A}

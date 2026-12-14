@@ -3,7 +3,7 @@ author: "Neil Lawrence"
 created: "2026-11-30"
 id: "000E"
 last_updated: "2026-12-14"
-status: "In Progress"
+status: "Implemented"
 compressed: false
 related_requirements: []
 related_cips: ["0005", "000B", "000D", "0010"]
@@ -26,7 +26,7 @@ title: "Declarable, versioned reference distributions and named reference profil
 - [x] Proposed - Initial idea documented
 - [x] Accepted
 - [x] In Progress
-- [ ] Implemented
+- [x] Implemented
 - [ ] Closed
 
 ## Summary
@@ -258,7 +258,7 @@ None yet in `gp-scuderia`. Cross-repository: feeds `GPy` `REQ-0001` (GPy1 script
 
 - [x] Prerequisite: `CIP-000D` landed for GPy (loaders separated from oracle policy; other frameworks deferred)
 - [x] Reference profile schema (`schemas/reference_profile.schema.json`) and validation checks
-- [x] Initial profiles in `references/` (`gpy-1.13.2`, `gpy-1.16.0` placeholder, `gpflow-2.11.2`, `independent@*`, `default`)
+- [x] Initial profiles in `references/` (`gpy-1.13.2`, `gpy-1.16.0`, `gpflow-2.11.2`, `independent@*`, `default`)
 - [x] Cross-language runners (Python, Octave, R, Julia) and export strippers updated for `x-query` with fallback
 - [ ] C++ `GPc` dual-read for `x-query` (separate repository; deferred)
 - [x] Unified `scripts/make_references.py --profile` with pinned-environment guard
@@ -266,7 +266,7 @@ None yet in `gp-scuderia`. Cross-repository: feeds `GPy` `REQ-0001` (GPy1 script
 - [x] Migrate 23 goldens to `x-query` + structured `x-reference` records and update CI workflow
 - [x] Update `README.md` / `docs/overview.md`
 - [ ] Coordinate `GPy` `CIP-0010` Workstream C amendment (after `gpy@1.16.0` goldens exist)
-- [ ] Populate `gpy@1.16.0` reference numbers once GPy 1.16.0 is released and pinned
+- [x] Populate `gpy@1.16.0` reference numbers once GPy 1.16.0 is released and pinned
 
 ## Open Questions
 
