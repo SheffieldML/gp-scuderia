@@ -6,7 +6,7 @@ on:
     - cron: "17 5 * * 1"   # weekly canary against the latest releases
   workflow_dispatch:
 env:
-  GPC_REF: cip0008-deep-interchange   # GPc branch that carries CInterchange + models.deep_gp (GPc PR #171)
+  GPC_REF: main   # needs CIP-0016 kern.linear / mean.linear_basis rewrite (GPc #200); was cip0008-deep-interchange
 jobs:
   oracle:
     # Schema validation and the checks that need only the pinned GPy oracle.

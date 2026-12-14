@@ -27,10 +27,12 @@ GPy first (`fixed` natively; estimated modes through GLS computed from the model
 - [x] GPc and GPmat match (code and refusals in place; not executed, see progress) where realisable and refuse elsewhere
 - [x] No adapter maps a mode onto a constant bias unless the basis is the intercept alone
 - [ ] `frameworks/*.yaml` declarations updated only for tested modes
+      (GPc `linear` → see `2026-12-03_gpc-kern-linear`)
 
 ## Related
 
 - CIP: 0009, 0007 (gp-scuderia)
+- Follow-on: `2026-12-03_gpc-kern-linear`
 
 ## Progress Updates
 

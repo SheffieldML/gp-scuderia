@@ -128,6 +128,7 @@ types:
     gpjax: {class: gpjax.kernels.Linear}
     api_checked: "2026-11-25"   # gpytorch/gpflow/gpjax names only
     verified: false
+    verified_in: [gpc]   # goldens ftc_linear_gaussian_prior_diag, ftc_linear_intercept_fixed (CIP-0016)
 
   - portable: kern.add
     notes: "Children under parts[]; order significant for parameter ordering only."
