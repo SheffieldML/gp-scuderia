@@ -482,7 +482,7 @@ def timing(fw, data, tier, threads, json_out):
     raw = launch(fw, rn, tasks, extra, threads=1 if threads == "1" else None) if tasks else {}
     results = []
     for n in names:
-        d = docs[n]; ref = d["x-reference"]; bname, cid = n.split("__")
+        d = docs[n]; ref = _bench_ref(d); bname, cid = n.split("__")
         latent = d["x-benchmark-kind"] == "latent_timing"
         rec = {"benchmark": bname, "case": cid, "name": n, "n": d["x-descriptors"]["n"],
                "input_dim": d["latent"]["dim"] if latent else d["input_dim"], "approximation": d["approximation"],
@@ -518,7 +518,19 @@ def timing(fw, data, tier, threads, json_out):
         pathlib.Path(json_out).write_text(json.dumps(doc, indent=2) + "\n")
 
 
-def run(fw, data, mode, json_out, tier="pr"):
+def _bench_ref(doc, profile=None):
+    """Resolve a benchmark document's numeric reference record (CIP-000E dual-read)."""
+    from gp_scuderia.references import is_structured_reference, select_reference, any_reference_record
+    ref = doc.get("x-reference") or {}
+    if not is_structured_reference(ref):
+        return ref
+    if profile:
+        _, record, _ = select_reference(doc, profile_id=profile)
+        return record
+    return any_reference_record(doc)
+
+
+def run(fw, data, mode, json_out, tier="pr", profile=None):
     framework = F.load_frameworks()[fw]
     rn = framework["runners"][0]
     data = pathlib.Path(data).resolve()
@@ -527,7 +539,9 @@ def run(fw, data, mode, json_out, tier="pr"):
     names = [n for n in names if golden_in_tier(docs[n], tier)]
     oracle_features = set()      # what the GPy that wrote these goldens could be told (same for every golden)
     for d in docs.values():
-        oracle_features |= set(d.get("x-reference", {}).get("oracle_features", []))
+        ref = _bench_ref(d, profile)
+        oracle = ref.get("oracle") if isinstance(ref.get("oracle"), dict) else {}
+        oracle_features |= set(ref.get("oracle_features", []) or oracle.get("features", []))
     known = {}
     for b in benchmarks():
         for f, cases in (b.get("known") or {}).items():
@@ -559,9 +573,10 @@ def run(fw, data, mode, json_out, tier="pr"):
                                   {"operations": [LATENT_KINDS[docs[n]["x-benchmark-kind"]]]} if docs[n].get("x-benchmark-kind") in LATENT_KINDS else {})) for n in runnable], extra) if runnable else {}
     results, bad = [], 0
     for n in names:
-        ref = docs[n]["x-reference"]; tol = ref["tolerance"]
+        ref = _bench_ref(docs[n], profile); tol = ref["tolerance"]
         rec = {"benchmark": n.split("__")[0], "case": n.split("__")[1], "name": n,
-               "kind": docs[n].get("x-benchmark-kind", "accuracy")}
+               "kind": docs[n].get("x-benchmark-kind", "accuracy"),
+               "reference_profile": profile}
         why = skip_reason(n)
         if why:
             rec.update(status="skipped", reason=str(why), ok=True)
@@ -646,10 +661,11 @@ if __name__ == "__main__":
     r = sub.add_parser("run"); r.add_argument("framework"); r.add_argument("--data", required=True)
     r.add_argument("--mode", default="pinned"); r.add_argument("--json")
     r.add_argument("--tier", default="pr", choices=TIERS, help="deep goldens are run only with --tier deep")
+    r.add_argument("--profile", help="reference profile id for structured x-reference (CIP-000E)")
     a = ap.parse_args()
     if a.cmd == "generate":
         generate(a.out, a.tier)
     elif a.cmd == "time":
         timing(a.framework, a.data, a.tier, a.threads, a.json)
     else:
-        run(a.framework, a.data, a.mode, a.json, a.tier)
+        run(a.framework, a.data, a.mode, a.json, a.tier, getattr(a, "profile", None))

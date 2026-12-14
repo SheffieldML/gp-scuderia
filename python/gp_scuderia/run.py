@@ -16,6 +16,24 @@ from ._common import UnsupportedByFramework
 from .io import load
 
 
+def _query_Xnew(doc):
+    """Prefer x-query.Xnew, fall back to legacy x-reference.Xnew (CIP-000E)."""
+    q = doc.get("x-query") or {}
+    if "Xnew" in q:
+        return q["Xnew"]
+    ref = doc.get("x-reference") or {}
+    return ref.get("Xnew")
+
+
+def _is_refusal(exc):
+    """UnsupportedByFramework or any exception carrying a `refusal` attribute (CIP-000D)."""
+    return isinstance(exc, UnsupportedByFramework) or getattr(exc, "refusal", None) is not None
+
+
+def _refusal_text(exc):
+    return getattr(exc, "refusal", None) or str(exc)
+
+
 def _time(func, doc, Xnew, spec, cold):
     for _ in range(spec.get("warmup", 1)):
         func(doc, Xnew)
@@ -38,7 +56,7 @@ def run_tasks(func, tasks, grad=None, bound=None, psi=None):
     for t in tasks:
         try:
             doc = load(t["golden"])
-            Xnew = doc.get("x-reference", {}).get("Xnew")
+            Xnew = _query_Xnew(doc)
             ops = t.get("operations")
             if ops == ["gradient"]:
                 if grad is None:
@@ -68,11 +86,12 @@ def run_tasks(func, tasks, grad=None, bound=None, psi=None):
             if t.get("timing"):
                 r["timing"] = _time(func, doc, Xnew, t["timing"], cold=_cold)
             results[t["name"]] = r
-        except UnsupportedByFramework as e:
-            results[t["name"]] = {"refused": str(e)}
         except Exception as e:
-            results[t["name"]] = {"error": "%s: %s" % (type(e).__name__, e),
-                                  "trace": traceback.format_exc()[-1500:]}
+            if _is_refusal(e):
+                results[t["name"]] = {"refused": _refusal_text(e)}
+            else:
+                results[t["name"]] = {"error": "%s: %s" % (type(e).__name__, e),
+                                      "trace": traceback.format_exc()[-1500:]}
     return results
 
 

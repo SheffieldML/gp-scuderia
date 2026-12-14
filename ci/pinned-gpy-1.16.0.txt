@@ -1,0 +1,9 @@
+# Pin for the gpy@1.16.0 reference profile (CIP-000E).
+# Matches GPy 1.16.0 declared runtime deps (numpy>=2.4.6, scipy>=1.17.1, paramz>=0.10.0).
+GPy==1.16.0
+paramz==0.10.0
+numpy==2.4.6
+scipy==1.17.1
+PyYAML==6.0.4
+jsonschema==4.26.0
+matplotlib

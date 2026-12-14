@@ -1,0 +1,30 @@
+id: gpy@1.13.2
+description: Existing pinned GPy oracle made explicit during the transition to gpy@1.16.0
+status: previous
+oracle:
+  kind: library
+  framework: gpy
+  version: "1.13.2"
+  install: ci/pinned-gpy.txt
+  python: "3.11"
+  convention: gpy-legacy
+  numpy: "1.26.4"
+  scipy: "1.12.0"
+operations: [log_likelihood, predict, gradient, bound, psi]
+goldens:
+  include:
+    - examples/*.yaml
+    - examples/latent/*.yaml
+  exclude:
+    - examples/ftc_linear_profiled.yaml
+    - examples/ftc_linear_flat_prior.yaml
+    - examples/ftc_linear_gaussian_prior.yaml
+    - examples/ftc_linear_gaussian_prior_diag.yaml
+    - examples/ftc_linear_quadratic_profiled.yaml
+    - examples/vi/*.yaml
+    - examples/inla/*.yaml
+    - examples/deep/deep_two_layer.yaml
+independent_checks:
+  - gradient_fd
+  - laplace_independent
+  - sparse_properties

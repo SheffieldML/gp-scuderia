@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gp-scuderia reference profile",
+  "description": "Named, versioned numerical reference distribution (CIP-000E). Distinct from wire-format semantic authority.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["id", "description", "select"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "const": "default" },
+        "description": { "type": "string" },
+        "select": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["match", "profile"],
+            "additionalProperties": false,
+            "properties": {
+              "match": {
+                "type": "string",
+                "description": "Glob relative to the repository root (first match wins)"
+              },
+              "profile": {
+                "type": "string",
+                "description": "Reference profile id such as gpy@1.13.2 or independent@quadrature"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["id", "description", "status", "oracle", "operations"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(independent@[A-Za-z0-9_.-]+|[A-Za-z0-9_.-]+@[0-9]+\\.[0-9]+\\.[0-9]+)$"
+        },
+        "description": { "type": "string" },
+        "status": { "enum": ["active", "previous", "lts", "retired"] },
+        "oracle": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["library", "independent"] },
+            "framework": { "type": "string" },
+            "version": { "type": "string" },
+            "install": { "type": "string" },
+            "python": { "type": "string" },
+            "convention": { "type": "string" },
+            "method": { "type": "string" },
+            "generator": { "type": "string" },
+            "numpy": { "type": "string" },
+            "scipy": { "type": "string" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "kind": { "const": "library" } } },
+              "then": { "required": ["framework", "version", "install", "convention"] }
+            },
+            {
+              "if": { "properties": { "kind": { "const": "independent" } } },
+              "then": { "required": ["method"] }
+            }
+          ],
+          "additionalProperties": true
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "enum": ["log_likelihood", "predict", "gradient", "elbo", "bound", "psi", "latent", "hyperparameters"]
+          },
+          "uniqueItems": true
+        },
+        "goldens": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "include": { "type": "array", "items": { "type": "string" } },
+            "exclude": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "independent_checks": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

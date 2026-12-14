@@ -4,14 +4,14 @@ Shared, framework-neutral **model interchange** and **conformance suite** for Ga
 
 - **YAML primary**, JSON isomorphic (same abstract tree, validated by JSON Schema 0.1)
 - **Portable type tags** derived from GPy class names (`GPy.kern.RBF` → `kern.rbf`)
-- **No normative framework**: every toolbox converts wire parameters (natural, positive, untransformed) at its boundary and refuses unsupported features rather than substituting silently
+- **Wire format is semantically authoritative; numerical references are declarable**: every toolbox converts wire parameters (natural, positive, untransformed) at its boundary and refuses unsupported features rather than substituting silently. Conformance compares against named reference profiles under `references/` (CIP-000E), not an implicit framework monopoly
 - **Declarative framework files** (`frameworks/*.yaml`) drive the CI matrix, expected refusals, and benchmarks across 14 frameworks
 
 ## Frameworks in CI
 
 | Language | Frameworks |
 |----------|------------|
-| Python | [GPy](https://github.com/SheffieldML/GPy) (oracle), [GPflow](https://github.com/GPflow/GPflow), [GPyTorch](https://gpytorch.ai), [GPflux](https://github.com/secondmind-labs/GPflux), [GPJax](https://github.com/JaxGaussianProcesses/GPJax), [mlai](https://github.com/lawrennd/mlai) |
+| Python | [GPy](https://github.com/SheffieldML/GPy) (default `gpy@1.13.2` reference profile), [GPflow](https://github.com/GPflow/GPflow), [GPyTorch](https://gpytorch.ai), [GPflux](https://github.com/secondmind-labs/GPflux), [GPJax](https://github.com/JaxGaussianProcesses/GPJax), [mlai](https://github.com/lawrennd/mlai) |
 | C++ / Python | [GPc](https://github.com/SheffieldML/GPc) |
 | Octave / MATLAB | [GPmat](https://github.com/SheffieldML/GPmat), [GPML](http://gaussianprocess.org/gpml/code/matlab/doc/) |
 | R | [kergp](https://cran.r-project.org/package=kergp), [DiceKriging](https://cran.r-project.org/package=DiceKriging), [GauPro](https://cran.r-project.org/package=GauPro) |
@@ -27,6 +27,7 @@ GPc tracks its side of the interchange under [REQ-000A](https://github.com/Sheff
 | `registry/types.yaml` | Portable tag ↔ native type and parameter map for each framework |
 | `frameworks/` | Declarative capability, runner, and CI specification for each framework |
 | `examples/` | Golden `.yaml` models and `.json` twins: exact/sparse/Laplace at root, plus `vi/`, `inla/`, `latent/`, `deep/` |
+| `references/` | Named reference profiles (`gpy@…`, `gpflow@…`, `independent@…`) and `default.yaml` selection rules (CIP-000E) |
 | `benchmarks/` | Declarative accuracy, gradient, sparse-property, GP-LVM, and timing benchmark definitions |
 | `python/gp_scuderia/` | Python adapters, process runner, and shared helpers |
 | `octave/`, `R/`, `julia/` | Octave (GPmat, GPML), R (kergp, DiceKriging, GauPro), and Julia (AbstractGPs, GaussianProcesses) runners |

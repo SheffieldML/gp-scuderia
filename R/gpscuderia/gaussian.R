@@ -34,11 +34,21 @@ gpscuderia_check_gaussian <- function(doc, kernels, why_not = list(), means = "m
   walk(doc$kernel)
 }
 
+# Prefer x-query.Xnew, fall back to legacy x-reference.Xnew (CIP-000E).
+gpscuderia_query_Xnew <- function(doc) {
+  q <- doc[["x-query"]]
+  if (!is.null(q) && !is.null(q$Xnew)) return(as.matrix(q$Xnew))
+  ref <- doc[["x-reference"]]
+  if (is.null(ref) || is.null(ref$Xnew))
+    stop("no Xnew in x-query or x-reference")
+  as.matrix(ref$Xnew)
+}
+
 # Training data, the target transform, and the noise, ready for a package.
 gpscuderia_gaussian_problem <- function(doc) {
   X <- as.matrix(doc$data$X)
   y <- as.numeric(doc$data$Y)
-  Xn <- as.matrix(doc[["x-reference"]]$Xnew)
+  Xn <- gpscuderia_query_Xnew(doc)
   m <- 0; s <- 1
   if (!is.null(doc$normalizer)) {
     m <- doc$normalizer$mean
