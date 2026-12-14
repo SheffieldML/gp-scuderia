@@ -2,11 +2,11 @@
 author: "Neil Lawrence"
 created: "2026-11-30"
 id: "000E"
-last_updated: "2026-12-01"
+last_updated: "2026-12-14"
 status: "Proposed"
 compressed: false
 related_requirements: []
-related_cips: ["0005", "000B", "000D"]
+related_cips: ["0005", "000B", "000D", "0010"]
 tags:
 - cip
 - references
@@ -197,7 +197,7 @@ To close the circularity risk of a development branch checking itself:
 
 ### 5. Independent checks that depend on no GP library
 
-Declaring a library release as a reference distribution states a *parity target*, not mathematical infallibility. If a reference distribution contains a bug — as GPy did with the `EQ_ODE1` sign error and the EP hang — treating that library as unexamined truth would freeze the bug into the conformance suite.
+Declaring a library release as a reference distribution states a *parity target*, not mathematical infallibility. If a reference distribution contains a bug — as GPy did with the `EQ_ODE1` sign error and the EP hang — treating that library as unexamined truth would freeze the bug into the conformance suite. **gp-scuderia CIP-0010** (EP on the wire) therefore requires EP goldens against `gpy@1.16.0` (post parity fix) plus GPML `infEP`, not against the legacy `1.13.2` pin alone.
 
 Therefore, library-independent checks stay mandatory and run against every declared reference distribution at generation time and in CI:
 
