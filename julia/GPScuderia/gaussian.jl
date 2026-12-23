@@ -25,11 +25,20 @@ function check_gaussian(doc, kernels, why_not = Dict{String,String}(); means = [
     walk(doc["kernel"])
 end
 
+# Prefer x-query.Xnew, fall back to legacy x-reference.Xnew (CIP-000E).
+function query_Xnew(doc)
+    q = get(doc, "x-query", nothing)
+    q !== nothing && haskey(q, "Xnew") && return rows(q["Xnew"])
+    ref = get(doc, "x-reference", nothing)
+    ref !== nothing && haskey(ref, "Xnew") && return rows(ref["Xnew"])
+    error("no Xnew in x-query or x-reference")
+end
+
 # Training data, the target transform, and the noise, ready for a package.
 function gaussian_problem(doc)
     X = rows(doc["data"]["X"])
     y = Float64[r[1] for r in doc["data"]["Y"]]
-    Xn = rows(doc["x-reference"]["Xnew"])
+    Xn = query_Xnew(doc)
     m, s = 0.0, 1.0
     if haskey(doc, "normalizer")
         m = Float64(doc["normalizer"]["mean"]); s = Float64(get(doc["normalizer"], "std", 1.0))

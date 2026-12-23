@@ -1,134 +1,61 @@
-"""GPy adapter: wire document <-> GPy model, plus reference computation.
+"""GPy adapter: oracle policy, harness entry points, and loader selection (CIP-000D).
 
-GPy is the independent oracle for the numerical fixtures: wire parameters are
-GPy-natural (positive, untransformed), so this adapter does no unit conversion.
+The wire <-> GPy mapping lives in `gp_scuderia.loaders.gpy_loader` (or a host
+module when configured). This file keeps the jitter conventions that make the
+oracle reproducible, and the reference / gradient / bound harness surface.
 """
 import contextlib
 import functools
+import importlib
 import inspect
+import os
 import numpy as np
 import GPy
 from ._common import UnsupportedByFramework
 from .linear_basis import polynomial_basis, reference as _lb_reference
+from .loaders import Refused, WireExportError
+from .loaders import gpy_loader as _fallback_loader
 
-_KERN = {
-    "kern.rbf": GPy.kern.RBF,
-    "kern.matern32": GPy.kern.Matern32,
-    "kern.matern52": GPy.kern.Matern52,
-    "kern.white": GPy.kern.White,
-    "kern.bias": GPy.kern.Bias,
-    "kern.linear": GPy.kern.Linear,
-}
-_TAG = {v: k for k, v in _KERN.items()}
-# GPy sparse regression selects the approximation by inference method.
-_INFER = {"fitc": "FITC", "dtcvar": None}
+# Re-exports kept under their historical names (CIP-000D backward compatibility).
+_BasisMean = _fallback_loader._BasisMean
 
 
-def _kern_from_wire(node, input_dim):
-    t = node["type"]
-    if t in ("kern.add", "kern.prod"):
-        parts = [_kern_from_wire(p, input_dim) for p in node["parts"]]
-        out = parts[0]
-        for p in parts[1:]:
-            out = out + p if t == "kern.add" else out * p
-        return out
-    if t == "kern.coregionalize":
-        W = np.array(node["W"], float)
-        return GPy.kern.Coregionalize(1, output_dim=node["output_dim"], rank=W.shape[1],
-                                      W=W, kappa=np.array(node["kappa"], float),
-                                      active_dims=node["active_dims"])
-    cls = _KERN[t]
-    dims = node.get("active_dims")
-    if dims is not None:
-        input_dim = len(dims)
-    kw = {"variances": node["variance"]} if t == "kern.linear" else {"variance": node["variance"]}
-    if t in ("kern.rbf", "kern.matern32", "kern.matern52"):
-        ls = node["lengthscale"]
-        ard = bool(node.get("ARD", isinstance(ls, list)))
-        kw.update(lengthscale=ls, ARD=ard)
-    if "active_dims" in node:
-        kw["active_dims"] = node["active_dims"]
-    return cls(input_dim, **kw)
+def _as_unsupported(exc):
+    """Map a loader Refused (or any refusal-bearing exception) to UnsupportedByFramework."""
+    reason = getattr(exc, "refusal", None) or str(exc)
+    return UnsupportedByFramework(reason)
 
 
-class _FixedStandardize(GPy.util.normalizer.Standardize):
-    """GPy Standardize with the wire's mean and std instead of the data's."""
-
-    def __init__(self, mean, std):
-        super().__init__()
-        self.mean = np.array([[mean]], float)
-        self.std = np.array([[std]], float)
-
-    def scale_by(self, Y):
-        pass
-
-
-class _BasisMean(GPy.core.Mapping):
-    """Prior mean F(x) beta with fixed beta (mean.linear_basis, beta.mode fixed).
-
-    beta is not a GPy parameter: the wire's fixed mode means it is never estimated.
-    """
-
-    def __init__(self, input_dim, powers, beta):
-        super().__init__(input_dim=input_dim, output_dim=1, name="basis_mean")
-        self.powers = [list(map(int, r)) for r in powers]
-        self.beta = np.asarray(beta, float).ravel()
-        if len(self.beta) != len(self.powers):
-            raise ValueError("beta has %d entries for %d basis columns" % (len(self.beta), len(self.powers)))
-
-    def f(self, X):
-        return (polynomial_basis(X, self.powers) @ self.beta)[:, None]
-
-    def update_gradients(self, dL_dF, X):
-        pass
-
-    def gradients_X(self, dL_dF, X):
-        raise NotImplementedError("gradients with respect to X are not needed for a fixed mean")
+def _resolve_loader():
+    """Select host or fallback loader from GPSCUDERIA_LOADER_PROVIDER or auto-detect."""
+    provider = os.environ.get("GPSCUDERIA_LOADER_PROVIDER", "auto").strip().lower()
+    host_name = os.environ.get("GPSCUDERIA_LOADER_HOST", "gpy.interchange")
+    host = None
+    if provider != "fallback":
+        try:
+            host = importlib.import_module(host_name)
+        except ImportError:
+            host = None
+    if provider == "host":
+        if host is None:
+            raise ImportError("loader provider=host but %s is not importable" % host_name)
+        return host, "host"
+    if provider == "fallback" or host is None:
+        return _fallback_loader, "fallback"
+    return host, "host"
 
 
-def _target_transform(doc):
-    """(normalizer, mean_function) kwargs for a GPy model from the wire fields."""
-    if "mean" in doc and "normalizer" in doc:
-        raise NotImplementedError("mean and normalizer together are not in schema 0.1")
-    norm, mf = None, None
-    if "normalizer" in doc:
-        n = doc["normalizer"]
-        if n["type"] == "normalizer.center":
-            norm = _FixedStandardize(n["mean"], 1.0)
-        elif n["type"] == "normalizer.standardize":
-            norm = _FixedStandardize(n["mean"], n["std"])
-        else:
-            raise NotImplementedError(n["type"])
-    if "mean" in doc and doc["mean"]["type"] == "mean.linear_basis":
-        node = doc["mean"]
-        if node["beta"]["mode"] != "fixed":
-            raise UnsupportedByFramework(
-                "GPy has no inference for the basis coefficients (beta.mode %s); reference() computes "
-                "them from the model's kernel and noise" % node["beta"]["mode"])
-        mf = _BasisMean(doc["input_dim"], node["basis"]["powers"], node["beta"]["value"])
-    elif "mean" in doc:
-        if doc["mean"]["type"] != "mean.constant":
-            raise NotImplementedError(doc["mean"]["type"])
-        mf = GPy.mappings.Constant(doc["input_dim"], 1, value=doc["mean"]["value"])
-    return norm, mf
+_loader, PROVIDER = _resolve_loader()
 
 
-_NONGAUSS = {"likelihoods.bernoulli": GPy.likelihoods.Bernoulli,
-             "likelihoods.poisson": GPy.likelihoods.Poisson}
-
-
-def _laplace_from_wire(doc, kern, X, Y):
-    if doc.get("inference") != "laplace":
-        raise UnsupportedByFramework("GPy adapter: inference %s" % doc.get("inference"))
-    if doc.get("approximation", "ftc") != "ftc":
-        raise NotImplementedError("sparse non-Gaussian models are not defined in 0.1")
-    t = doc["likelihood"]["type"]
-    if t == "likelihoods.bernoulli" and not np.isin(Y, (0.0, 1.0)).all():
-        raise ValueError("likelihoods.bernoulli needs labels in {0, 1}")
-    if t == "likelihoods.poisson" and not ((Y >= 0) & (Y == np.round(Y))).all():
-        raise ValueError("likelihoods.poisson needs non-negative integer counts")
-    return GPy.core.GP(X, Y, kern, _NONGAUSS[t](),
-                       inference_method=GPy.inference.latent_function_inference.Laplace())
+def _wrap_refused(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except Refused as e:
+            raise _as_unsupported(e) from e
+    return wrapper
 
 
 _LIF = GPy.inference.latent_function_inference
@@ -172,6 +99,21 @@ def convention(jitter):
         _CONVENTION.update(saved)
 
 
+def _oracle_jitter_from_doc(doc):
+    """Legacy x-reference.oracle_jitter, or structured x-reference.<id>.oracle.jitter (CIP-000E)."""
+    ref = doc.get("x-reference") or {}
+    if "oracle_jitter" in ref:
+        return ref["oracle_jitter"]
+    for block in ref.values():
+        if isinstance(block, dict):
+            oracle = block.get("oracle")
+            if isinstance(oracle, dict) and "jitter" in oracle:
+                return oracle["jitter"]
+            if "oracle_jitter" in block:
+                return block["oracle_jitter"]
+    return None
+
+
 def _golden_convention(fn):
     """Run an entry point under the convention its document records (x-reference.oracle_jitter).
 
@@ -180,7 +122,7 @@ def _golden_convention(fn):
     the record, such as one whose x-reference has been removed, gets GPy's defaults."""
     @functools.wraps(fn)
     def wrapper(doc, *args, **kwargs):
-        with convention((doc.get("x-reference") or {}).get("oracle_jitter")):
+        with convention(_oracle_jitter_from_doc(doc)):
             return fn(doc, *args, **kwargs)
     return wrapper
 
@@ -235,13 +177,29 @@ def _fitc_inference():
     return f
 
 
+def _inference_map():
+    """Convention-aware inference factories passed into the loader's from_wire."""
+    return {"exact": _exact_inference, "vardtc": _vardtc_inference, "fitc": _fitc_inference}
+
+
+@_wrap_refused
+def from_wire(doc, *, inference=None):
+    """Build a GPy model via the selected loader, applying oracle inference factories by default."""
+    return _loader.from_wire(doc, inference=_inference_map() if inference is None else inference)
+
+
+@_wrap_refused
+def to_wire(m):
+    return _loader.to_wire(m)
+
+
 def _latent_from_wire(doc):
     """models.bayesian_gplvm: GPy.models.BayesianGPLVM with the document's own q(X), Z and parameters."""
     if doc["type"] != "models.bayesian_gplvm":
         raise UnsupportedByFramework("GPy adapter: %s has no adapter path yet" % doc["type"])
     lat = doc["latent"]
     Z = np.array(doc["inducing_inputs"], float)
-    kern = _kern_from_wire(doc["kernel"], lat["dim"])
+    kern = _fallback_loader._kern_from_wire(doc["kernel"], lat["dim"])
     m = GPy.models.BayesianGPLVM(np.array(doc["data"]["Y"], float), lat["dim"],
                                  X=np.array(lat["mean"], float), X_variance=np.array(lat["variance"], float),
                                  kernel=kern, Z=Z, num_inducing=len(Z))
@@ -273,171 +231,6 @@ def psi(doc):
     """psi0 (n), psi1 (n x m), psi2 (m x m, summed over n) from GPy's own kernel statistics."""
     m = _latent_from_wire(doc)
     return {"psi0": m.kern.psi0(m.Z, m.X), "psi1": m.kern.psi1(m.Z, m.X), "psi2": m.kern.psi2(m.Z, m.X)}
-
-
-def from_wire(doc):
-    if doc.get("inference") == "vi":
-        raise UnsupportedByFramework("GPy adapter: inference vi")
-    if "integrate" in doc:
-        raise UnsupportedByFramework("GPy adapter: a model with integrate is a posterior over models; use reference()")
-    d = doc["input_dim"]
-    norm, mf = _target_transform(doc)
-    kern = _kern_from_wire(doc["kernel"], d)
-    X = np.array(doc["data"]["X"], float)
-    Y = np.array(doc["data"]["Y"], float)
-    lik = doc["likelihood"]
-    approx = doc.get("approximation", "ftc")
-    if lik["type"] in _NONGAUSS:
-        return _laplace_from_wire(doc, kern, X, Y)
-    noise = lik["variance"]
-    if lik["type"] == "likelihoods.mixed_gaussian":
-        if approx != "ftc":
-            raise NotImplementedError("mixed_gaussian with %s" % approx)
-        idx = X[:, lik["output_index_column"]].astype(int)[:, None]
-        mixed = GPy.likelihoods.MixedNoise([GPy.likelihoods.Gaussian(variance=v) for v in noise])
-        return GPy.core.GP(X, Y, kern, mixed, Y_metadata={"output_index": idx},
-                           normalizer=norm, mean_function=mf, inference_method=_exact_inference())
-    if approx == "ftc":
-        m = GPy.models.GPRegression(X, Y, kern, noise_var=noise, normalizer=norm, mean_function=mf)
-        m.inference_method = _exact_inference()
-        m.parameters_changed()
-        return m
-    Z = np.array(doc["inducing_inputs"], float)
-    if approx == "dtcvar":
-        m = GPy.models.SparseGPRegression(X, Y, kern, Z=Z, normalizer=norm, mean_function=mf)
-        m.inference_method = _vardtc_inference()
-    elif approx == "fitc":
-        m = GPy.models.SparseGPRegression(X, Y, kern, Z=Z, normalizer=norm, mean_function=mf)
-        m.inference_method = _fitc_inference()
-    else:
-        raise UnsupportedByFramework("GPy adapter: approximation '%s' has no golden or adapter path yet" % approx)
-    m.Gaussian_noise.variance = noise
-    m.Z.fix()
-    return m
-
-
-class WireExportError(ValueError):
-    """The GPy model cannot be described exactly by the wire format."""
-
-
-def _kern_to_wire(k, input_dim):
-    if isinstance(k, (GPy.kern.Add, GPy.kern.Prod)):
-        tag = "kern.add" if isinstance(k, GPy.kern.Add) else "kern.prod"
-        return {"type": tag, "parts": [_kern_to_wire(p, input_dim) for p in k.parts]}
-    dims = [int(i) for i in k.active_dims]
-    if isinstance(k, GPy.kern.Coregionalize):
-        return {"type": "kern.coregionalize", "output_dim": int(k.output_dim),
-                "W": np.asarray(k.W.values).tolist(),
-                "kappa": np.asarray(k.kappa.values).tolist(), "active_dims": dims}
-    tag = _TAG.get(type(k))
-    if tag is None:
-        raise WireExportError("unsupported GPy kernel %s" % type(k).__name__)
-    node = {"type": tag, "variance": float((k.variances if tag == "kern.linear" else k.variance)[0])}
-    if dims != list(range(input_dim)):
-        node["active_dims"] = dims
-    if tag in ("kern.rbf", "kern.matern32", "kern.matern52"):
-        node["lengthscale"] = [float(v) for v in k.lengthscale] if k.ARD else float(k.lengthscale[0])
-        node["ARD"] = bool(k.ARD)
-    return node
-
-
-def _index_column(k):
-    """Column carrying the output index: the coregionalize kernel's active dim."""
-    cols = set()
-    def walk(p):
-        if isinstance(p, GPy.kern.Coregionalize):
-            cols.add(int(p.active_dims[0]))
-        for q in getattr(p, "parts", []):
-            walk(q)
-    walk(k)
-    if len(cols) != 1:
-        raise WireExportError("mixed noise needs one coregionalize index column")
-    return cols.pop()
-
-
-def _laplace_to_wire(m, lt):
-    if not isinstance(m.inference_method, GPy.inference.latent_function_inference.Laplace):
-        raise WireExportError("non-Gaussian likelihood with %s inference; only Laplace is on the wire"
-                              % type(m.inference_method).__name__)
-    if m.Y.shape[1] != 1:
-        raise WireExportError("only one output column is on the wire")
-    if getattr(m, "normalizer", None) or getattr(m, "mean_function", None) is not None:
-        raise WireExportError("mean and normalizer are not defined for non-Gaussian models in 0.1")
-    link = {"likelihoods.bernoulli": "probit", "likelihoods.poisson": "log"}[lt]
-    if type(m.likelihood.gp_link).__name__.lower() != link:
-        raise WireExportError("unsupported link %s" % type(m.likelihood.gp_link).__name__)
-    d = m.input_dim
-    return {"schema_version": "0.1", "type": "models.gp", "input_dim": d, "output_dim": 1,
-            "approximation": "ftc", "inference": "laplace",
-            "kernel": _kern_to_wire(m.kern, d),
-            "likelihood": {"type": lt, "link": link},
-            "data": {"X": np.asarray(m.X).tolist(), "Y": np.asarray(m.Y).tolist()}}
-
-
-def to_wire(m):
-    """Describe a GPy GPRegression or SparseGPRegression as a wire document.
-
-    Parameters are read from the model. Anything the format cannot carry (a
-    normalizer, a mean function, an unsupported kernel or inference method,
-    several outputs, a non-Gaussian likelihood) raises WireExportError.
-    """
-    mixed = isinstance(m.likelihood, GPy.likelihoods.MixedNoise)
-    lt = {v: k for k, v in _NONGAUSS.items()}.get(type(m.likelihood))
-    if lt is not None:
-        return _laplace_to_wire(m, lt)
-    if mixed and type(m) is GPy.core.GP:
-        pass
-    elif not isinstance(m, (GPy.models.GPRegression, GPy.models.SparseGPRegression)):
-        raise WireExportError("unsupported GPy model %s" % type(m).__name__)
-    norm = getattr(m, "normalizer", None)
-    mf = getattr(m, "mean_function", None)
-    if norm and mf is not None:
-        raise WireExportError("mean and normalizer together are not in schema 0.1")
-    if norm and not isinstance(norm, GPy.util.normalizer.Standardize):
-        raise WireExportError("unsupported normalizer %s" % type(norm).__name__)
-    if mf is not None and not isinstance(mf, (GPy.mappings.Constant, _BasisMean)):
-        raise WireExportError("unsupported mean function %s" % type(mf).__name__)
-    if not mixed and not isinstance(m.likelihood, GPy.likelihoods.Gaussian):
-        raise WireExportError("non-Gaussian likelihood")
-    if m.Y.shape[1] != 1:
-        raise WireExportError("only one output column is on the wire (stack outputs with an index column)")
-    d = m.input_dim
-    doc = {"schema_version": "0.1", "input_dim": d, "output_dim": 1}
-    if isinstance(m, GPy.models.SparseGPRegression):
-        im = m.inference_method
-        if isinstance(im, GPy.inference.latent_function_inference.FITC):
-            approx = "fitc"
-        elif isinstance(im, GPy.inference.latent_function_inference.VarDTC):
-            approx = "dtcvar"
-        else:
-            raise WireExportError("unsupported inference %s" % type(im).__name__)
-        doc.update(type="models.sparse_gp_regression", approximation=approx,
-                   inducing_inputs=np.asarray(m.Z.values).tolist())
-    else:
-        doc.update(type="models.gp_regression", approximation="ftc")
-    doc["kernel"] = _kern_to_wire(m.kern, d)
-    if mixed:
-        gl = m.likelihood.likelihoods_list
-        col = _index_column(m.kern)
-        doc["likelihood"] = {"type": "likelihoods.mixed_gaussian",
-                             "variance": [float(g.variance[0]) for g in gl],
-                             "output_index_column": col}
-    else:
-        doc["likelihood"] = {"type": "likelihoods.gaussian",
-                             "variance": float(m.likelihood.variance[0])}
-    Y = np.asarray(m.Y)  # GPy keeps the original-scale Y; the normalized copy is Y_normalized
-    if norm:
-        doc["normalizer"] = {"type": "normalizer.standardize",
-                             "mean": float(norm.mean.ravel()[0]), "std": float(norm.std.ravel()[0])}
-    if mf is not None:
-        if isinstance(mf, _BasisMean):
-            doc["mean"] = {"type": "mean.linear_basis",
-                           "basis": {"type": "basis.polynomial", "powers": [list(r) for r in mf.powers]},
-                           "beta": {"mode": "fixed", "value": [float(b) for b in mf.beta]}}
-        else:
-            doc["mean"] = {"type": "mean.constant", "value": float(np.asarray(mf.C.values).ravel()[0])}
-    doc["data"] = {"X": np.asarray(m.X).tolist(), "Y": Y.tolist()}
-    return doc
 
 
 def _integrate_reference(doc, Xnew):
@@ -473,6 +266,19 @@ def _integrate_reference(doc, Xnew):
             "latent_var": np.asarray(var).ravel().tolist(), "hyperparameters": hyper}
 
 
+def _query_Xnew(doc, Xnew=None):
+    """Prefer an explicit Xnew, then x-query, then legacy x-reference.Xnew (CIP-000E dual-read)."""
+    if Xnew is not None:
+        return np.array(Xnew, float)
+    q = doc.get("x-query") or {}
+    if "Xnew" in q:
+        return np.array(q["Xnew"], float)
+    ref = doc.get("x-reference") or {}
+    if "Xnew" in ref:
+        return np.array(ref["Xnew"], float)
+    raise KeyError("no Xnew in arguments, x-query, or x-reference")
+
+
 @_golden_convention
 def reference(doc, Xnew):
     """Compute log-likelihood and predictive mean/variance for doc at Xnew."""
@@ -482,7 +288,7 @@ def reference(doc, Xnew):
     if doc.get("mean", {}).get("type") == "mean.linear_basis" and doc["mean"]["beta"]["mode"] != "fixed":
         return _linear_basis_reference(doc, Xnew)
     m = from_wire(doc)
-    if doc["likelihood"]["type"] in _NONGAUSS:
+    if doc["likelihood"]["type"] in _fallback_loader._NONGAUSS:
         return _laplace_reference(doc, m, Xnew)
     meta = None
     lik = doc["likelihood"]
@@ -499,6 +305,7 @@ def reference(doc, Xnew):
         "Xnew": Xnew.tolist(),
         "mean": mean.ravel().tolist(),
         "var": var.ravel().tolist(),
+        "provider": PROVIDER,
     }
 
 
@@ -607,7 +414,7 @@ def gradient_fd(doc, rel_step=1e-6):
             out[path] = g
             continue
         def ll(d):
-            return _objective(d) if latent else reference(d, doc["x-reference"]["Xnew"])["log_likelihood"]
+            return _objective(d) if latent else reference(d, _query_Xnew(d))["log_likelihood"]
         if isinstance(val, list):
             g = []
             for i, v in enumerate(val):

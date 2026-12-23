@@ -2,8 +2,8 @@
 author: "Neil Lawrence"
 created: "2026-11-30"
 id: "000D"
-last_updated: "2026-11-30"
-status: "Proposed"
+last_updated: "2026-12-01"
+status: "In Progress"
 compressed: false
 related_requirements: []
 related_cips: ["0003", "0005", "0007", "000A"]
@@ -23,8 +23,8 @@ title: "Self-contained loaders: optional host-package providers beside gp-scuder
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted
-- [ ] In Progress
+- [x] Accepted
+- [x] In Progress
 - [ ] Implemented
 - [ ] Closed
 
@@ -133,14 +133,15 @@ The goldens' `x-reference` blocks come from GPy's own reference path. After extr
 
 ## Implementation Status
 
-- [ ] Audit each adapter's functions into loader, oracle and harness roles
-- [ ] Define the loader contract and `Refused` class
-- [ ] Extract `loaders/gpy_loader.py` with inference factories as arguments
-- [ ] Add provider selection, the `loader` framework block, and result `provider` field
-- [ ] Add `scripts/check_loader_isolation.py` and run it in CI
+- [x] Audit each adapter's functions into loader, oracle and harness roles
+- [x] Define the loader contract and `Refused` / `WireExportError` classes
+- [x] Extract `loaders/gpy_loader.py` with inference factories as arguments
+- [x] Add provider selection, the `loader` framework block, and result `provider` field
+- [x] Add `scripts/check_loader_isolation.py` and run it in CI
 - [ ] Test the simulated host path and the negative case
-- [ ] Record GPc as a host-only provider
-- [ ] Document the contract in `docs/adding-a-framework.md`
+- [ ] Record GPc as a host-only provider (deferred; GPc remains host-side)
+- [x] Document the contract in `docs/adding-a-framework.md`
+- [ ] Extract remaining framework adapters beyond GPy (deferred per CIP scope)
 
 ## Open Questions
 

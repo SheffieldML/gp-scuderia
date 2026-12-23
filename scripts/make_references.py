@@ -1,54 +1,103 @@
-"""Generate x-reference blocks in the goldens using GPy as the oracle.
+"""Generate structured x-reference blocks using a named reference profile (CIP-000E).
 
-Run with .venv-gpy/bin/python. Rewrites YAML and JSON twins.
+Usage:
+  python scripts/make_references.py --profile gpy@1.13.2
+  python scripts/make_references.py --profile gpy@1.13.2 --only ftc_rbf_white
+
+Refuses to write when the installed framework/numpy/scipy versions do not match the
+profile's declared pins. Rewrites YAML and JSON twins.
 """
-import pathlib, sys
+import argparse
+import importlib.metadata as md
+import pathlib
+import sys
+
+import numpy as np
+
 root = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "python"))
 from gp_scuderia import load, dump, to_json_twin
 from gp_scuderia import gpy_adapter
+from gp_scuderia.references import load_profiles, is_structured_reference
 
 XNEW = {1: [[-1.5], [0.5], [3.0]], 2: [[-1.0, 0.0], [0.5, 0.5], [2.0, 1.5]]}
-
-# Multi-output goldens: the last column of Xnew is the output index.
 XNEW_BY_NAME = {"ftc_icm": [[0.7, 0], [0.7, 1], [3.0, 1]],
                 "ftc_lcm": [[0.7, 0], [0.7, 1], [0.7, 2], [3.0, 2]]}
+DEFAULT_NAMES = ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_matern52",
+                 "ftc_standardize", "dtcvar_mean_constant", "ftc_icm", "ftc_lcm",
+                 "laplace_bernoulli", "laplace_poisson"]
 
-for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_matern52",
-             "ftc_standardize", "dtcvar_mean_constant", "ftc_icm", "ftc_lcm",
-             "laplace_bernoulli", "laplace_poisson"]:
-    p = root / "examples" / (name + ".yaml")
-    doc = load(p)
-    doc.pop("x-reference", None)
-    ref = gpy_adapter.reference(doc, XNEW_BY_NAME.get(name, XNEW[doc["input_dim"]]))
-    ref["oracle"] = "GPy"
-    # The jitters this GPy applies, so conformance rebuilds the oracle with them on any release.
-    # The Kuu jitter matters for DTCVar: 1e-8 (GPy 1.13.2) against 1e-6 moves the bound by ~4e-5,
-    # hence the log-likelihood tolerance.
-    ref["oracle_jitter"] = gpy_adapter.oracle_jitter()
-    ref["tolerance"] = {"log_likelihood": 1e-4, "mean": 1e-7, "var": 1e-5}
+
+def _pkg_version(name):
+    try:
+        return md.version(name)
+    except md.PackageNotFoundError:
+        return None
+
+
+def guard_environment(profile):
+    oracle = profile["oracle"]
+    if oracle.get("kind") != "library":
+        return
+    fw = oracle["framework"]
+    dist = {"gpy": "GPy", "gpflow": "gpflow"}.get(fw, fw)
+    installed = _pkg_version(dist)
+    want = oracle.get("version")
+    if installed != want:
+        raise SystemExit("refusing to generate %s: installed %s==%s, profile wants %s"
+                         % (profile["id"], dist, installed, want))
+    for key, dist_name in (("numpy", "numpy"), ("scipy", "scipy")):
+        want_v = oracle.get(key)
+        if not want_v:
+            continue
+        got = _pkg_version(dist_name)
+        if got != want_v:
+            raise SystemExit("refusing to generate %s: installed %s==%s, profile wants %s"
+                             % (profile["id"], dist_name, got, want_v))
+
+
+def _query_and_base(doc, name):
+    query = dict(doc.get("x-query") or {})
+    if "Xnew" not in query:
+        legacy = (doc.get("x-reference") or {}).get("Xnew")
+        query["Xnew"] = legacy if legacy is not None else XNEW_BY_NAME.get(name, XNEW[doc["input_dim"]])
+    return query
+
+
+def write_structured(doc, profile_id, record, query):
+    existing = doc.get("x-reference") or {}
+    if is_structured_reference(existing):
+        structured = {k: v for k, v in existing.items() if k not in ("Xnew", "frozen_eps")}
+    else:
+        structured = {}
+    structured[profile_id] = record
+    doc["x-query"] = query
+    doc["x-reference"] = structured
+
+
+def make_prediction_golden(path, profile):
+    name = path.stem
+    doc = load(path)
+    query = _query_and_base(doc, name)
+    # Strip previous numbers for this profile only; keep side-by-side others.
+    ref = gpy_adapter.reference(doc, query["Xnew"])
+    record = {k: v for k, v in ref.items() if k not in ("Xnew", "provider")}
+    oracle = dict(profile["oracle"])
+    oracle["jitter"] = gpy_adapter.oracle_jitter()
+    oracle["profile"] = profile["id"]
+    record["oracle"] = oracle
+    record["tolerance"] = {"log_likelihood": 1e-4, "mean": 1e-7, "var": 1e-5, "category": "A"}
     if doc.get("approximation") == "fitc":
-        # GPmat agrees with GPy to 1e-15 here; GPc differs by ~3e-7 on the mean
-        # (jittered Cholesky of K_uu in the whitened FITC path), so this golden
-        # states a wider mean tolerance.
-        ref["tolerance"]["mean"] = 1e-6
+        record["tolerance"]["mean"] = 1e-6
     if doc.get("inference") == "laplace":
-        # Checked against an independent numpy Laplace (scripts/check_laplace_independent.py).
-        ref["tolerance"] = {"log_likelihood": 1e-6, "mean": 1e-6, "var": 1e-6}
-        ref["oracle"] = "GPy (cross-checked: numpy Laplace, Rasmussen and Williams Alg 3.1/3.2)"
-    doc["x-reference"] = ref
-    dump(doc, p)
-    to_json_twin(p)
-    print(name, ref["log_likelihood"], ref["mean"])
+        record["tolerance"] = {"log_likelihood": 1e-6, "mean": 1e-6, "var": 1e-6, "category": "A"}
+    write_structured(doc, profile["id"], record, query)
+    dump(doc, path)
+    to_json_twin(path)
+    print(name, record["log_likelihood"], record["mean"])
 
 
-# Latent-variable goldens (CIP-0006) live in examples/latent/: their reference is the bound and
-# the psi statistics, not a prediction, so the prediction-based tools do not iterate over them.
-import numpy as np
-
-
-def make_bgplvm_rbf_ard():
-    """Fixed, hand-readable inputs (seeded, rounded to 3 places) for the collapsed Bayesian GP-LVM."""
+def make_bgplvm(profile):
     rng = np.random.default_rng(6)
     n, q, d, m = 8, 2, 3, 4
     mu = np.round(rng.standard_normal((n, q)), 3)
@@ -56,22 +105,52 @@ def make_bgplvm_rbf_ard():
     Z = np.round(rng.standard_normal((m, q)), 3)
     W = rng.standard_normal((q, d))
     Y = np.round(np.sin(mu @ W) + 0.1 * rng.standard_normal((n, d)), 3)
-    return {"schema_version": "0.1", "type": "models.bayesian_gplvm", "approximation": "dtcvar",
-            "inducing_inputs": Z.tolist(),
-            "kernel": {"type": "kern.rbf", "variance": 1.5, "lengthscale": [0.9, 1.7], "ARD": True},
-            "likelihood": {"type": "likelihoods.gaussian", "variance": 0.05},
-            "latent": {"dim": q, "mean": mu.tolist(), "variance": S.tolist(), "prior": {"type": "standard_normal"}},
-            "data": {"Y": Y.tolist()}}
+    doc = {"schema_version": "0.1", "type": "models.bayesian_gplvm", "approximation": "dtcvar",
+           "inducing_inputs": Z.tolist(),
+           "kernel": {"type": "kern.rbf", "variance": 1.5, "lengthscale": [0.9, 1.7], "ARD": True},
+           "likelihood": {"type": "likelihoods.gaussian", "variance": 0.05},
+           "latent": {"dim": q, "mean": mu.tolist(), "variance": S.tolist(), "prior": {"type": "standard_normal"}},
+           "data": {"Y": Y.tolist()}}
+    b, ps = gpy_adapter.bound(doc), gpy_adapter.psi(doc)
+    oracle = dict(profile["oracle"])
+    oracle["profile"] = profile["id"]
+    record = {**b, "psi0": np.asarray(ps["psi0"]).tolist(), "psi1": np.asarray(ps["psi1"]).tolist(),
+              "psi2": np.asarray(ps["psi2"]).tolist(), "oracle": oracle,
+              "tolerance": {"bound_without_kl": 1e-4, "kl": 1e-10, "psi": 1e-8, "category": "A"}}
+    write_structured(doc, profile["id"], record, {})
+    p = root / "examples" / "latent" / "bgplvm_rbf_ard.yaml"
+    p.parent.mkdir(exist_ok=True)
+    dump(doc, p)
+    to_json_twin(p)
+    print("bgplvm_rbf_ard", b)
 
 
-p = root / "examples" / "latent" / "bgplvm_rbf_ard.yaml"
-p.parent.mkdir(exist_ok=True)
-doc = make_bgplvm_rbf_ard()
-b, ps = gpy_adapter.bound(doc), gpy_adapter.psi(doc)
-doc["x-reference"] = {**b, "psi0": np.asarray(ps["psi0"]).tolist(), "psi1": np.asarray(ps["psi1"]).tolist(),
-                      "psi2": np.asarray(ps["psi2"]).tolist(), "oracle": "GPy",
-                      # GPmat adds 1e-6 jitter to K_uu (see above): ~4e-5 on the bound; kl and psi do not use K_uu
-                      "tolerance": {"bound_without_kl": 1e-4, "kl": 1e-10, "psi": 1e-8}}
-dump(doc, p)
-to_json_twin(p)
-print("bgplvm_rbf_ard", b)
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--profile", required=True, help="reference profile id, e.g. gpy@1.13.2")
+    ap.add_argument("--only", nargs="*", help="optional golden stems to regenerate")
+    a = ap.parse_args()
+    profiles, _ = load_profiles(root)
+    if a.profile not in profiles:
+        raise SystemExit("unknown profile %s" % a.profile)
+    profile = profiles[a.profile]
+    if profile["status"] == "retired":
+        raise SystemExit("refusing to generate retired profile %s" % a.profile)
+    guard_environment(profile)
+    names = a.only or DEFAULT_NAMES
+    for name in names:
+        if name == "bgplvm_rbf_ard":
+            make_bgplvm(profile)
+            continue
+        path = root / "examples" / (name + ".yaml")
+        if not path.exists():
+            path = root / "examples" / "latent" / (name + ".yaml")
+        if not path.exists():
+            raise SystemExit("golden not found: %s" % name)
+        make_prediction_golden(path, profile)
+    if not a.only:
+        make_bgplvm(profile)
+
+
+if __name__ == "__main__":
+    main()

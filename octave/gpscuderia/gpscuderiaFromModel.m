@@ -14,7 +14,11 @@ function doc = gpscuderiaFromModel(model, template)
 % COPYRIGHT : Neil D. Lawrence, 2026
 
 doc = template;
+% Exporters strip evaluation/oracle extensions (CIP-000E).
+if isfield(doc, 'x_query'), doc = rmfield(doc, 'x_query'); end
+if isfield(doc, 'x0x2Dquery'), doc = rmfield(doc, 'x0x2Dquery'); end
 if isfield(doc, 'x_reference'), doc = rmfield(doc, 'x_reference'); end
+if isfield(doc, 'x0x2Dreference'), doc = rmfield(doc, 'x0x2Dreference'); end
 leaves = kernLeaves(template.kernel);
 vals = cell(1, numel(leaves));
 comps = kernCompStructs(model.kern);

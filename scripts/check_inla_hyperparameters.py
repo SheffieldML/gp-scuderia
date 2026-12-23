@@ -145,11 +145,15 @@ def check_golden(path, with_gpy):
     import yaml
 
     root = pathlib.Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "python"))
+    from gp_scuderia.references import select_reference
     doc = yaml.safe_load(pathlib.Path(path).read_text())
-    ref_doc, tol = doc["x-reference"], doc["x-reference"]["tolerance"]
+    rel = str(pathlib.Path(path).resolve().relative_to(root)) if not str(path).startswith("examples/") else str(path)
+    _, ref_doc, query = select_reference(doc, golden_rel=rel, root=root)
+    tol = ref_doc["tolerance"]
     for k, pr in doc["kernel"]["priors"].items():
         PRIOR[k] = (pr["mu"], pr["sigma"])
-    X, y, Xs = np.array(doc["data"]["X"]), np.array(doc["data"]["Y"]), np.array(ref_doc["Xnew"])
+    X, y, Xs = np.array(doc["data"]["X"]), np.array(doc["data"]["Y"]), np.array(query["Xnew"])
     fresh = reference(X, y, Xs)
     bad = 0
 

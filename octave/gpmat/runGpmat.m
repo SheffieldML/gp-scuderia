@@ -18,7 +18,7 @@ for i = 1:numel(files)
       res.(name) = struct('gradient', gpscuderiaGradient(m, doc));
       continue
     end
-    t0 = tic; evalc('m = gpscuderiaToModel(doc);'); g = gpscuderiaReference(m, doc.x_reference.Xnew); cold = toc(t0);
+    t0 = tic; evalc('m = gpscuderiaToModel(doc);'); g = gpscuderiaReference(m, gpscuderiaQueryXnew(doc)); cold = toc(t0);
     res.(name) = struct('log_likelihood', g.logLikelihood, 'mean', g.mean(:)', 'var', g.var(:)');
     if isfield(f, 'timing') && ~isempty(f.timing)
       res.(name).timing = timeEval(@() gpscuderiaEvalQuiet(doc), f.timing, cold);

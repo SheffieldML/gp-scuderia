@@ -143,8 +143,12 @@ _part["mean"]["beta"].update(prior_mean=[0.5, 0.0], prior_cov=[[2.0, 0], [0, 0.7
 _refused(_part, "linear columns that do not cover every input")
 # The committed goldens reproduce their own x-reference.
 from gp_scuderia import load
-for gpath in sorted((pathlib.Path(__file__).resolve().parents[1] / "examples").glob("ftc_linear_*.yaml")):
-    doc = load(gpath); ref = doc["x-reference"]; r = lb.reference_from_doc(doc, ref["Xnew"])
+from gp_scuderia.references import select_reference
+_root = pathlib.Path(__file__).resolve().parents[1]
+for gpath in sorted((_root / "examples").glob("ftc_linear_*.yaml")):
+    rel = str(gpath.relative_to(_root))
+    doc = load(gpath); _, ref, query = select_reference(doc, golden_rel=rel, root=_root)
+    r = lb.reference_from_doc(doc, query["Xnew"])
     ok = (abs(r["log_likelihood"] - ref["log_likelihood"]) < 1e-9
           and np.abs(np.array(r["mean"]) - ref["mean"]).max() < 1e-9
           and np.abs(np.array(r["var"]) - ref["var"]).max() < 1e-9)

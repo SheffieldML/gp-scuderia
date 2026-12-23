@@ -58,10 +58,12 @@ def numpy_elbo(doc):
     return ell - kl
 
 
+from gp_scuderia.references import select_reference
 for path in sorted((root / "examples/vi").glob("*.yaml")):
     doc = yaml.safe_load(path.read_text())
-    ref = doc["x-reference"]
-    got = A.vi_reference(doc, ref["Xnew"])
+    rel = str(path.relative_to(root))
+    _, ref, query = select_reference(doc, golden_rel=rel, root=root)
+    got = A.vi_reference(doc, query["Xnew"])
     for key, tol in ref["tolerance"].items():
         d = np.max(np.abs(np.asarray(got[key]) - np.asarray(ref[key])))
         check("%s: adapter %s within %g (dev %.2e)" % (path.stem, key, tol, d), d <= tol)

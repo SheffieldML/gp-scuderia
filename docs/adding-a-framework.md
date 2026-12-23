@@ -84,12 +84,41 @@ python scripts/ci_matrix.py --models deep_gp # frameworks declaring models: [dee
 
 Latest-mode jobs run with `continue-on-error: true` so upstream releases report drift without breaking PR builds.
 
-## 4. Checklist for a new framework
+## 4. Loader contract (CIP-000D)
 
-1. Add the adapter under `python/gp_scuderia/`, `octave/`, `R/`, or `julia/`. Convert wire parameters at the boundary and refuse unsupported features cleanly (never substitute).
+A **loader** is a self-contained module that maps a wire document to a framework's
+native model (and optionally back). Oracle policy (jitters, conventions) stays in
+the adapter; the harness keeps calling `entry: gp_scuderia.<name>_adapter:reference`.
+
+Contract:
+
+1. `from_wire(doc, *, inference=None)` returns a native model. `inference` is an
+   optional mapping from `"exact"`, `"vardtc"` and `"fitc"` to zero-argument
+   factories. When `None`, the framework's own defaults apply. Conventions reach
+   the loader only through this argument.
+2. `to_wire(model)` (optional) returns a wire document, or raises `WireExportError`.
+3. Unsupported features raise `Refused` (or any exception with a `refusal`
+   attribute). The process runner turns that into `{"refused": ...}`.
+4. Isolation: a loader imports only the standard library, numpy, and the framework
+   it wraps. `scripts/check_loader_isolation.py` enforces this.
+
+GPy's fallback lives at `python/gp_scuderia/loaders/gpy_loader.py`. A host package
+may expose the same surface (for example `gpy.interchange`); set
+`GPSCUDERIA_LOADER_PROVIDER` to `host`, `fallback`, or `auto` (default). The
+framework file may document the host module:
+
+```yaml
+loader:
+  host: gpy.interchange
+  provider: auto
+```
+
+## 5. Checklist for a new framework
+
+1. Add the adapter under `python/gp_scuderia/`, `octave/`, `R/`, or `julia/`. Convert wire parameters at the boundary and refuse unsupported features cleanly (never substitute). Prefer a `loaders/<name>_loader.py` when the mapping can stand alone (CIP-000D).
 2. Add pinned (and optionally latest) install manifests under `ci/`.
 3. Add `frameworks/<name>.yaml` declaring exact capabilities, runner, and CI settings.
 4. Add the framework key to every entry in `registry/types.yaml` (using `null` where no native equivalent exists).
 5. Add the framework's derived refusals to `tests/expected_refusals.yaml`.
-6. Run `python scripts/validate.py`, `python scripts/check_framework_files.py`, `python scripts/check_runner_contract.py`, and `python scripts/compare.py <name>`.
+6. Run `python scripts/validate.py`, `python scripts/check_framework_files.py`, `python scripts/check_runner_contract.py`, `python scripts/check_loader_isolation.py` (if a loader exists), and `python scripts/compare.py <name>`.
 7. Document framework-specific parameter conversions and known numerical deviations under `docs/`.

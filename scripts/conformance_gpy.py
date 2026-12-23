@@ -10,6 +10,7 @@ root = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "python"))
 from gp_scuderia import load, gpy_adapter as A
 from gp_scuderia._common import UnsupportedByFramework
+from gp_scuderia.references import select_reference
 
 bad = 0
 validator = Draft202012Validator(json.loads((root / 'schemas/model.schema.json').read_text()))
@@ -24,16 +25,22 @@ def raises(f, exc, label):
     except exc as e:
         check(True, "raises %s (%s)" % (label, e))
 
+def _ref(name, subdir=""):
+    rel = "examples/%s%s.yaml" % ((subdir + "/") if subdir else "", name)
+    doc = load(root / rel)
+    _, ref, query = select_reference(doc, golden_rel=rel, root=root)
+    return doc, ref, query
+
 print("oracle jitter on this GPy:", A.oracle_jitter())
 for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_matern52",
              "ftc_standardize", "dtcvar_mean_constant", "ftc_icm", "ftc_lcm",
              "laplace_bernoulli", "laplace_poisson", "ftc_linear_fixed", "ftc_linear_intercept_fixed"]:
-    doc = load(root / "examples" / (name + ".yaml"))
-    ref = doc["x-reference"]; tol = ref["tolerance"]
-    # The golden's own jitters (x-reference.oracle_jitter) apply to every model built below.
-    with A.convention(ref.get("oracle_jitter")):
+    doc, ref, query = _ref(name); tol = ref["tolerance"]
+    jitter = (ref.get("oracle") or {}).get("jitter", ref.get("oracle_jitter"))
+    # The golden's own jitters apply to every model built below.
+    with A.convention(jitter):
         m = A.from_wire(doc)
-        r = A.reference(doc, ref["Xnew"])
+        r = A.reference(doc, query["Xnew"])
         # Laplace mode-finding is iterative, so BLAS differences move results by ~1e-8; use the golden's
         # own tolerance there and stay tight for the closed-form cases.
         lt, mt = (tol["log_likelihood"], tol["mean"]) if name.startswith(("laplace", "ftc_linear")) else (1e-9, 1e-9)
@@ -52,9 +59,8 @@ for name in ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_mate
 
 # Estimated-beta modes (CIP-0009): no GPy model realises them, so only reference() is exercised.
 for name in ["ftc_linear_profiled", "ftc_linear_flat_prior", "ftc_linear_gaussian_prior", "ftc_linear_gaussian_prior_diag", "ftc_linear_quadratic_profiled"]:
-    doc = load(root / "examples" / (name + ".yaml"))
-    ref = doc["x-reference"]; tol = ref["tolerance"]
-    r = A.reference(doc, ref["Xnew"])
+    doc, ref, query = _ref(name); tol = ref["tolerance"]
+    r = A.reference(doc, query["Xnew"])
     check(abs(r["log_likelihood"] - ref["log_likelihood"]) <= tol["log_likelihood"]
           and np.abs(np.array(r["mean"]) - ref["mean"]).max() <= tol["mean"]
           and np.abs(np.array(r["var"]) - ref["var"]).max() <= tol["var"],
@@ -64,10 +70,10 @@ for name in ["ftc_linear_profiled", "ftc_linear_flat_prior", "ftc_linear_gaussia
 # The bias/linear rewrite used for GPc and GPmat, checked against GPy's own bias and linear kernels.
 from gp_scuderia.linear_basis import kernel_form
 for name in ["ftc_linear_gaussian_prior_diag", "ftc_linear_intercept_fixed"]:
-    doc = load(root / "examples" / (name + ".yaml")); ref = doc["x-reference"]; tol = ref["tolerance"]
+    doc, ref, query = _ref(name); tol = ref["tolerance"]
     kf = kernel_form(doc)
     check("mean" not in kf or kf["mean"]["type"] == "mean.constant", "%s rewrite leaves no linear_basis mean" % name)
-    r = A.reference(kf, ref["Xnew"])
+    r = A.reference(kf, query["Xnew"])
     check(abs(r["log_likelihood"] - ref["log_likelihood"]) <= tol["log_likelihood"]
           and np.abs(np.array(r["mean"]) - ref["mean"]).max() <= tol["mean"]
           and np.abs(np.array(r["var"]) - ref["var"]).max() <= tol["var"],
