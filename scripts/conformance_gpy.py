@@ -26,9 +26,13 @@ def raises(f, exc, label):
         check(True, "raises %s (%s)" % (label, e))
 
 def _ref(name, subdir=""):
+    # Compare against the profile made with the installed GPy when the golden has one: GPy 1.13.2
+    # cannot reproduce the zero-jitter gpy@1.16.0 default.
     rel = "examples/%s%s.yaml" % ((subdir + "/") if subdir else "", name)
     doc = load(root / rel)
-    _, ref, query = select_reference(doc, golden_rel=rel, root=root)
+    installed = "gpy@" + GPy.__version__
+    pid = installed if installed in (doc.get("x-reference") or {}) else None
+    _, ref, query = select_reference(doc, profile_id=pid, golden_rel=rel, root=root)
     return doc, ref, query
 
 print("oracle jitter on this GPy:", A.oracle_jitter())
