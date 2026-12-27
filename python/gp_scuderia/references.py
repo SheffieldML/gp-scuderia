@@ -5,11 +5,11 @@ import re
 
 import yaml
 
-_ROOT = pathlib.Path(__file__).resolve().parents[2]
+from .paths import root as _data_root
 
 
 def references_dir(root=None):
-    return pathlib.Path(root or _ROOT) / "references"
+    return pathlib.Path(root or _data_root()) / "references"
 
 
 def glob_match(path, pattern):

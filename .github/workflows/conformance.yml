@@ -45,6 +45,28 @@ jobs:
         if: always()
         with: {name: results-oracle, path: results}
 
+  package:
+    # The wheel, installed outside the checkout, as a downstream project uses it (CIP-0011).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install build && python -m build
+      - run: |
+          python -m venv "$RUNNER_TEMP/installed"
+          "$RUNNER_TEMP/installed/bin/pip" install -r ci/pinned-gpy-1.16.0.txt dist/*.whl
+      - run: python scripts/record_check.py results/installed_package.json installed-package "Installed wheel - data complete and read-only, commands run outside a checkout" -- python scripts/check_installed.py "$RUNNER_TEMP/installed/bin/python"
+      - name: Benchmarks from the installed package
+        working-directory: ${{ runner.temp }}
+        run: |
+          installed/bin/gp-scuderia benchmarks generate --out bench --tier pr
+          installed/bin/gp-scuderia benchmarks run gpy --data bench
+          installed/bin/gp-scuderia benchmarks time gpy --data bench --tier pr --json time.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: results-package, path: results}
+
   matrix:
     # The job matrix comes from frameworks/*.yaml (CIP-0003). Latest-version entries are added on
     # scheduled and manual runs only.
@@ -153,7 +175,7 @@ jobs:
         with: {name: results-gpc, path: results}
 
   report:
-    needs: [oracle, frameworks, gpc]
+    needs: [oracle, package, frameworks, gpc]
     if: always()
     runs-on: ubuntu-latest
     steps:

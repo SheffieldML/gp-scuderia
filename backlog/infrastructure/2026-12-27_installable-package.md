@@ -25,12 +25,12 @@ the owner's step.
 
 ## Acceptance Criteria
 
-- [ ] `gp_scuderia.paths.root()` used by the package and the consumer commands
-- [ ] Wheel builds with schemas, registry, examples, references, benchmarks, frameworks and ci
-- [ ] `gp-scuderia compare`, `benchmarks`, `validate` and `pins` run outside a checkout
-- [ ] `scripts/*.py` keep working from a checkout
-- [ ] `make_references.py` refuses installed data
-- [ ] CI job tests the installed wheel
+- [x] `gp_scuderia.paths.root()` used by the package and the consumer commands
+- [x] Wheel builds with schemas, registry, examples, references, benchmarks, frameworks and ci
+- [x] `gp-scuderia compare`, `benchmarks`, `validate` and `pins` run outside a checkout
+- [x] `scripts/*.py` keep working from a checkout
+- [x] `make_references.py` refuses installed data
+- [x] CI job tests the installed wheel
 
 ## Related
 
@@ -41,3 +41,8 @@ the owner's step.
 ### 2026-12-27
 
 Task created from CIP-0011.
+
+`compare`, `benchmarks`, `validate`, `frameworks` and `harness` moved to `gp_scuderia.cli`, with
+shims in `scripts/`. The source distribution uses an allow-list, so untracked local files cannot
+be included. `scripts/check_installed.py` tests the wheel outside the checkout and passes
+locally; its CI job has not run yet. The version is `0.1.0.dev0` until the owner tags `v0.1.0`.

@@ -19,9 +19,12 @@ sys.path.insert(0, str(root / "python"))
 from gp_scuderia import load, dump, to_json_twin
 from gp_scuderia import gpy_adapter
 from gp_scuderia._common import UnsupportedByFramework
+from gp_scuderia.paths import refuse_installed, root as _data_root
 from gp_scuderia.references import load_profiles, is_structured_reference
 sys.path.insert(0, str(root / "scripts"))
 from benchmarks import gradient_deviation
+
+root = _data_root()
 
 XNEW = {1: [[-1.5], [0.5], [3.0]], 2: [[-1.0, 0.0], [0.5, 0.5], [2.0, 1.5]]}
 XNEW_BY_NAME = {"ftc_icm": [[0.7, 0], [0.7, 1], [3.0, 1]],
@@ -157,6 +160,7 @@ def main():
     ap.add_argument("--profile", required=True, help="reference profile id, e.g. gpy@1.13.2")
     ap.add_argument("--only", nargs="*", help="optional golden stems to regenerate")
     a = ap.parse_args()
+    refuse_installed(root)
     profiles, _ = load_profiles(root)
     if a.profile not in profiles:
         raise SystemExit("unknown profile %s" % a.profile)
