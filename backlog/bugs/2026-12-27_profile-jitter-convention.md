@@ -1,7 +1,7 @@
 ---
 id: "2026-12-27_profile-jitter-convention"
 title: "Reference profile does not supply the jitter convention"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2026-12-27"
 last_updated: "2026-12-27"
@@ -34,10 +34,10 @@ do not move.
 
 ## Acceptance Criteria
 
-- [ ] The selected profile supplies the jitters in `compare.py`
-- [ ] `make_references.py` computes a profile without reading another profile's record
-- [ ] `gpy@1.16.0` numbers regenerated in the pinned environment; `gpy@1.13.2` unchanged
-- [ ] `conformance_gpy.py` runs under GPy 1.16.0 in CI, which would have caught this
+- [x] The selected profile supplies the jitters in `compare.py`
+- [x] `make_references.py` computes a profile without reading another profile's record
+- [x] `gpy@1.16.0` numbers regenerated in the pinned environment; `gpy@1.13.2` unchanged
+- [x] `conformance_gpy.py` runs under GPy 1.16.0 in CI, which would have caught this
 
 ## Related
 

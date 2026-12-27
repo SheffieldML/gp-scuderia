@@ -18,11 +18,16 @@ root = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "python"))
 from gp_scuderia import load, dump, to_json_twin
 from gp_scuderia import gpy_adapter
+from gp_scuderia._common import UnsupportedByFramework
 from gp_scuderia.references import load_profiles, is_structured_reference
+sys.path.insert(0, str(root / "scripts"))
+from benchmarks import gradient_deviation
 
 XNEW = {1: [[-1.5], [0.5], [3.0]], 2: [[-1.0, 0.0], [0.5, 0.5], [2.0, 1.5]]}
 XNEW_BY_NAME = {"ftc_icm": [[0.7, 0], [0.7, 1], [3.0, 1]],
                 "ftc_lcm": [[0.7, 0], [0.7, 1], [0.7, 2], [3.0, 2]]}
+# gpy@1.13.2 is the previous profile and keeps the records it has.
+GRADIENT_PROFILES = {"gpy@1.16.0"}
 DEFAULT_NAMES = ["ftc_rbf_white", "dtcvar_ard_data", "ftc_prod_matern52", "fitc_matern52",
                  "ftc_standardize", "dtcvar_mean_constant", "ftc_icm", "ftc_lcm",
                  "laplace_bernoulli", "laplace_poisson"]
@@ -75,6 +80,23 @@ def write_structured(doc, profile_id, record, query):
     doc["x-reference"] = structured
 
 
+def add_gradient(profile, name, doc, record, tolerance):
+    """Store wire-unit gradients where the profile declares them and the gradient contract covers the
+    model (CIP-000E decision 4). Refuses to write one that disagrees with central differences."""
+    if profile["id"] not in GRADIENT_PROFILES:
+        return
+    try:
+        g = gpy_adapter.gradient(doc)
+    except UnsupportedByFramework as e:
+        print("  no gradient stored for %s: %s" % (name, e))
+        return
+    worst, why = gradient_deviation(g, gpy_adapter.gradient_fd(doc), {"rtol": 1e-4, "atol": 1e-5})
+    if why or worst > 1.0:
+        raise SystemExit("%s: analytic gradient disagrees with central differences (%.2g; %s)" % (name, worst, why))
+    record["gradient"] = g
+    record["tolerance"]["gradient"] = tolerance
+
+
 def make_prediction_golden(path, profile):
     name = path.stem
     doc = load(path)
@@ -90,9 +112,10 @@ def make_prediction_golden(path, profile):
     oracle["profile"] = profile["id"]
     record["oracle"] = oracle
     record["tolerance"] = {"log_likelihood": 1e-4, "mean": 1e-7, "var": 1e-5, "category": "A"}
+    add_gradient(profile, name, bare, record, {"rtol": 1e-5, "atol": 1e-8})   # as benchmarks/gradient_agreement.yaml
     if doc.get("approximation") == "fitc":
         record["tolerance"]["mean"] = 1e-6
-    if doc.get("inference") == "laplace":
+    if doc.get("inference") == "laplace":     # outside the gradient contract
         record["tolerance"] = {"log_likelihood": 1e-6, "mean": 1e-6, "var": 1e-6, "category": "A"}
     write_structured(doc, profile["id"], record, query)
     dump(doc, path)
@@ -120,6 +143,7 @@ def make_bgplvm(profile):
     record = {**b, "psi0": np.asarray(ps["psi0"]).tolist(), "psi1": np.asarray(ps["psi1"]).tolist(),
               "psi2": np.asarray(ps["psi2"]).tolist(), "oracle": oracle,
               "tolerance": {"bound_without_kl": 1e-4, "kl": 1e-10, "psi": 1e-8, "category": "A"}}
+    add_gradient(profile, "bgplvm_rbf_ard", doc, record, {"rtol": 1e-3, "atol": 1e-4})   # as benchmarks/gplvm_gradient_agreement.yaml
     write_structured(doc, profile["id"], record, {})
     p = root / "examples" / "latent" / "bgplvm_rbf_ard.yaml"
     p.parent.mkdir(exist_ok=True)

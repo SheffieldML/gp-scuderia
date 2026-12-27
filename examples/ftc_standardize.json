@@ -129,7 +129,16 @@
         "log_likelihood": 0.0001,
         "mean": 1e-07,
         "var": 1e-05,
-        "category": "A"
+        "category": "A",
+        "gradient": {
+          "rtol": 1e-05,
+          "atol": 1e-08
+        }
+      },
+      "gradient": {
+        "kernel.variance": -1.2965281736361711,
+        "kernel.lengthscale": 0.4309007347679227,
+        "likelihood.variance": -3.201413494696801
       }
     }
   },

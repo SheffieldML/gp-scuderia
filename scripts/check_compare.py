@@ -1,0 +1,97 @@
+"""Check that compare.py can fail (CIP-0011). No framework is needed: a stand-in runner returns each
+golden's own stored numbers, and one quantity at a time is then made wrong.
+"""
+import contextlib, io, json, pathlib, sys, tempfile
+
+root = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "scripts")); sys.path.insert(0, str(root / "python"))
+import compare
+from gp_scuderia import load
+
+PROFILE = "gpy@1.16.0"
+bad = 0
+
+
+def check(ok, label):
+    global bad
+    print(("ok   " if ok else "FAIL ") + label)
+    bad += not ok
+
+
+def run(corrupt=None, refuse_gradient=False, framework="gpy"):
+    """(exit code, {golden: record}) from compare.py with the stand-in runner."""
+    seen = []
+
+    def launch(fw, runner, tasks, extra, threads=None):
+        out = {}
+        for t in tasks:
+            doc = load(t["golden"])
+            seen.append([k for k in doc["x-reference"]])
+            if doc["type"] == "models.deep_gp":      # no GPy adapter path; compare.py expects a refusal
+                out[t["name"]] = {"refused": "stand-in has no deep GP"}
+                continue
+            r = doc["x-reference"][PROFILE]
+            op = (t.get("operations") or ["value"])[0]
+            if op == "gradient":
+                g = {k: (list(v) if isinstance(v, list) else v) for k, v in r["gradient"].items()}
+                if corrupt == "gradient":
+                    g["likelihood.variance"] *= 1.01
+                if corrupt == "gradient key":
+                    del g["likelihood.variance"]
+                res = {"refused": "stand-in refusal"} if refuse_gradient else {"gradient": g}
+            elif op == "bound":
+                res = {"bound": {"bound_without_kl": r["bound_without_kl"] + (corrupt == "bound"), "kl": r["kl"]}}
+            elif op == "psi":
+                res = {"psi": {k: r[k] for k in ("psi0", "psi1", "psi2")}}
+                if corrupt == "psi":
+                    res["psi"]["psi0"] = [v + 1e-3 for v in r["psi0"]]
+            else:
+                res = {k: r[k] for k in ("log_likelihood", "mean", "var", "latent_mean", "latent_var") if k in r}
+                if corrupt == "log_likelihood":
+                    res["log_likelihood"] += 1.0
+            out[t["name"]] = res
+        return out
+
+    real, argv = compare.launch, sys.argv
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "r.json"
+        compare.launch, sys.argv = launch, ["compare.py", framework, "--against", PROFILE, "--json", str(path)]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                compare.main()
+            code = 0
+        except SystemExit as e:
+            code = e.code
+        finally:
+            compare.launch, sys.argv = real, argv
+        results = {r["golden"]: r for r in json.loads(path.read_text())["results"]}
+    return code, results, seen
+
+
+def mismatched(results):
+    return {n for n, r in results.items() if r["status"] == "mismatch"}
+
+
+code, res, seen = run()
+stored = {p.stem for d in ("examples", "examples/latent") for p in (root / d).glob("*.yaml")
+          if "gradient" in ((load(p).get("x-reference") or {}).get(PROFILE) or {})}
+checked = {n for n, r in res.items() if "gradient" in r.get("deviation", {})}
+check(code == 0 and not mismatched(res), "stored numbers match themselves")
+check(stored and checked == stored, "every stored gradient is checked (%d)" % len(stored))
+check(set(res["bgplvm_rbf_ard"]["deviation"]) >= {"bound_without_kl", "kl", "psi0", "psi1", "psi2", "gradient"},
+      "the GPLVM golden is checked on bound, psi and gradient")
+check(all(k == [PROFILE] for k in seen), "the runner sees only the selected profile's record")
+for what, want in (("gradient", stored), ("gradient key", stored), ("bound", {"bgplvm_rbf_ard"}),
+                   ("psi", {"bgplvm_rbf_ard"})):
+    code, res, _ = run(corrupt=what)
+    check(code == 1 and mismatched(res) == want, "a wrong %s fails exactly the goldens that store it" % what)
+code, res, _ = run(corrupt="log_likelihood")
+check(code == 1 and len(mismatched(res)) == 10, "a wrong log likelihood fails all 10 prediction goldens")
+code, res, _ = run(refuse_gradient=True)
+check(code == 1 and res["ftc_rbf_white"]["status"] == "refused", "the reference framework may not refuse a stored gradient")
+code, res, _ = run(refuse_gradient=True, framework="gpflow")
+check(res["ftc_rbf_white"]["status"] == "match" and "refused" in res["ftc_rbf_white"]["gradient"],
+      "another framework's gradient refusal is recorded, not failed")
+code, res, _ = run(framework="gpflow")
+check(res["bgplvm_rbf_ard"]["status"] == "skipped", "GPLVM golden skipped for a framework without bound and psi")
+sys.exit(1 if bad else 0)
