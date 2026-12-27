@@ -80,7 +80,10 @@ def make_prediction_golden(path, profile):
     doc = load(path)
     query = _query_and_base(doc, name)
     # Strip previous numbers for this profile only; keep side-by-side others.
-    ref = gpy_adapter.reference(doc, query["Xnew"])
+    # The adapter reads jitters from x-reference, so compute from a document without one: another
+    # profile's record must not set this profile's convention.
+    bare = {**{k: v for k, v in doc.items() if k != "x-reference"}, "x-query": query}
+    ref = gpy_adapter.reference(bare, query["Xnew"])
     record = {k: v for k, v in ref.items() if k not in ("Xnew", "provider")}
     oracle = dict(profile["oracle"])
     oracle["jitter"] = gpy_adapter.oracle_jitter()

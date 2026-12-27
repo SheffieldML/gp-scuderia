@@ -131,6 +131,19 @@ def select_reference(doc, profile_id=None, golden_rel=None, root=None):
     return pid, ref[pid], query
 
 
+def with_only_profile(doc, profile_id):
+    """Copy of doc whose x-reference holds only profile_id's record (CIP-0011).
+
+    A runner may read conventions such as jitter from the golden, so it must not see another
+    profile's record. Legacy flat blocks are returned unchanged.
+    """
+    ref = doc.get("x-reference") or {}
+    if not is_structured_reference(ref):
+        return doc
+    keep = {k: v for k, v in ref.items() if k in ("Xnew", "frozen_eps") or k == profile_id}
+    return {**doc, "x-reference": keep}
+
+
 def any_reference_record(doc):
     """Return one numeric reference record (legacy flat or first structured entry).
 
