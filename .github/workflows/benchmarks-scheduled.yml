@@ -89,6 +89,7 @@ jobs:
         with: {path: all-results, pattern: "results-*", merge-multiple: true}
       - run: pip install pyyaml
       - run: python scripts/report.py all-results --out report | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash   # sets pipefail, so a crash in report.py is not hidden by tee
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: benchmark-report, path: report}

@@ -29,10 +29,10 @@ GPc tracks its side of the interchange under [REQ-000A](https://github.com/Sheff
 | `examples/` | Golden `.yaml` models and `.json` twins: exact/sparse/Laplace at root, plus `vi/`, `inla/`, `latent/`, `deep/` |
 | `references/` | Named reference profiles (`gpy@…`, `gpflow@…`, `independent@…`) and `default.yaml` selection rules (CIP-000E) |
 | `benchmarks/` | Declarative accuracy, gradient, sparse-property, GP-LVM, and timing benchmark definitions |
-| `python/gp_scuderia/` | Python adapters, process runner, and shared helpers |
+| `python/gp_scuderia/` | Python adapters, process runner, shared helpers, and the `gp-scuderia` commands (`cli/`) |
 | `octave/`, `R/`, `julia/` | Octave (GPmat, GPML), R (kergp, DiceKriging, GauPro), and Julia (AbstractGPs, GaussianProcesses) runners |
 | `tests/` | Valid, invalid, and cross-field fixtures; `expected_refusals.yaml` snapshot |
-| `scripts/` | Validation (`validate.py`, `check_framework_files.py`), conformance (`compare.py`), benchmarks (`benchmarks.py`), CI matrix (`ci_matrix.py`) |
+| `scripts/` | Checkout entry points: validation (`validate.py`, `check_framework_files.py`), conformance (`compare.py`), benchmarks (`benchmarks.py`), CI matrix (`ci_matrix.py`) |
 | `docs/` | Formal documentation |
 | `cip/`, `backlog/` | Design proposals (CIPs) and active implementation tasks |
 
@@ -77,6 +77,26 @@ python scripts/compare.py gpflow
 python scripts/benchmarks.py generate --out bench-data
 python scripts/benchmarks.py run gpflow --data bench-data
 ```
+
+## Using it from another project
+
+`gp-scuderia` installs as a Python package that includes the goldens, reference profiles and benchmark definitions, so pinning a version pins the numbers you are compared with. It never installs a framework: install the one under test beside it. Releases will be tagged `vX.Y.Z`; until the first tag, install from a commit.
+
+```bash
+pip install "gp-scuderia @ git+https://github.com/SheffieldML/gp-scuderia@<commit>"
+
+gp-scuderia compare gpy --against gpy@1.16.0   # likelihoods, predictions, gradients, GPLVM bound and psi
+gp-scuderia pins gpy@1.16.0                    # the install file that reference was made with
+```
+
+The goldens are small (5 to 8 points). To compare two versions of a framework at realistic sizes, generate the references with the old version and run the new one against them. Install `gp-scuderia` in both environments:
+
+```bash
+base/bin/gp-scuderia    benchmarks generate --out data --tier pr   # needs GPy, which writes the references
+subject/bin/gp-scuderia benchmarks run gpy --data data
+```
+
+The installed package covers frameworks with a Python runner. Octave, R and Julia runners need a checkout, as does regenerating references.
 
 ## Status
 

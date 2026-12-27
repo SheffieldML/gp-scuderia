@@ -33,6 +33,8 @@ def cell(r):
         return "UNEXPECTED " + r["status"], "bad"
     if r["status"] == "refused":
         return "refused", "ref"
+    if r["status"] == "skipped":
+        return "skipped", "na"
     f = frac(r)
     return "match %.0f%%" % (100 * f), "good"
 
