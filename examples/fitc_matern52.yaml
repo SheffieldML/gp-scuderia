@@ -62,7 +62,14 @@ x-reference:
       scipy: 1.17.1
       jitter: {exact: 0.0, vardtc_kuu: 1.0e-06, fitc_kuu: 1.0e-06}
       profile: gpy@1.16.0
-    tolerance: {log_likelihood: 0.0001, mean: 1.0e-06, var: 1.0e-05, category: A}
+    tolerance:
+      log_likelihood: 0.0001
+      mean: 1.0e-06
+      var: 1.0e-05
+      category: A
+      gradient: {rtol: 1.0e-05, atol: 1.0e-08}
+    gradient: {kernel.parts.0.variance: -1.9435823183895224, kernel.parts.0.lengthscale: 1.2587403771758359,
+      kernel.parts.1.variance: -0.7846355862947916, likelihood.variance: -2.4715879786123716}
 x-query:
   Xnew:
   - [-1.0, 0.0]
