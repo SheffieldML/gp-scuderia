@@ -1,7 +1,7 @@
 ---
 id: "2026-12-28_gpflow-tensorflow-2-22-numpy-abi"
 title: "GPflow and GPflux crash with TensorFlow 2.22 and NumPy 1.26"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-28"
 last_updated: "2026-12-28"
@@ -98,10 +98,10 @@ Forcing NumPy 2 in the `latest` jobs is not proposed: it would test a combinatio
 
 ## Acceptance Criteria
 
-- [ ] The `gpflow, latest` and `gpflux, latest` jobs run every golden without a crash on Linux
+- [x] The `gpflow, latest` and `gpflux, latest` jobs run every golden without a crash on Linux
 - [x] No tolerance or expected outcome is changed
 - [x] A crash message in the results shows the start and the end of stderr
-- [ ] Decision recorded on reporting the fault to TensorFlow
+- [x] Decision recorded on reporting the fault to TensorFlow
 
 ## Related
 
@@ -125,3 +125,9 @@ Tested on macOS arm64 with environments installed by pip from the CI files:
 
 Still open: a run of the `latest` jobs on Linux, which only scheduled and manual runs include, and the decision on
 reporting the fault to TensorFlow.
+
+Completed. Merged in https://github.com/SheffieldML/gp-scuderia/pull/30. The `gpflow, latest` and `gpflux, latest`
+jobs passed on Linux in https://github.com/SheffieldML/gp-scuderia/actions/runs/52322672720, with TensorFlow 2.21.0
+and NumPy 1.26.4: 7 and 2 goldens compared, with no mismatches or errors.
+
+Decision (Neil): do not report the fault to TensorFlow.
