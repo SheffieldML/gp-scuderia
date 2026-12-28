@@ -65,6 +65,7 @@ Key fields:
   ```
   Each task entry must be one of:
   - A numeric result (`log_likelihood` or `elbo`, `mean`, `var`, and optionally `latent_mean`, `latent_var`, `gradient`, `psi0`/`psi1`/`psi2`, `timing`).
+  - `psi0` has length n, `psi1` is n x m and `psi2` is m x m (summed over points). Shapes are compared exactly, so an adapter converts its framework's own layout.
   - `{"refused": "<reason>"}` when a model feature is unsupported (Python adapters raise `UnsupportedByFramework`; Octave raises `gpscuderia:unsupported`; R and Julia call their shared `refuse(...)` helper).
   - `{"error": "<message>"}` for unexpected runtime failures.
 - **Crash isolation:** if the runner process crashes on a batch, `scripts/harness.py` retries tasks one by one so a single crash cannot hide the remaining results.
