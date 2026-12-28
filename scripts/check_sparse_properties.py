@@ -55,6 +55,10 @@ expect("correct DTCVar passes both", good, "match", "match")
 expect("DTC with the trace term dropped fails the bound", dtc, "mismatch", "match" if all(dtc["dtcvar_%d" % b] >= dtc["dtcvar_%d" % a] for a, b in zip(sizes, sizes[1:])) else "mismatch")
 expect("DTCVar that falls with M fails monotonicity", fall, "match", "mismatch")
 expect("missing exact case is skipped, not passed", {k: v for k, v in good.items() if k != "exact"}, "skipped", "match")
+nan = float("nan")
+expect("a NaN exact value fails the bound", {**good, "exact": nan}, "mismatch", "match")
+expect("a NaN DTCVar value fails both", {**good, "dtcvar_8": nan}, "mismatch", "mismatch")
+expect("an infinite DTCVar value fails both", {**good, "dtcvar_2": -float("inf")}, "mismatch", "mismatch")
 
 
 def check(label, ok):

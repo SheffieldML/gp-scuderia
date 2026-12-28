@@ -161,7 +161,7 @@ def check_golden(path, with_gpy):
         nonlocal bad
         dm = np.abs(np.asarray(mean) - ref_doc["latent_mean"]).max()
         dv = np.abs(np.asarray(var) - ref_doc["latent_var"]).max()
-        dh = max(abs(hyper[k][0] - ref_doc["hyperparameters"][k]["mean"]) / ref_doc["hyperparameters"][k]["sd"] for k in hyper)
+        dh = np.max([abs(hyper[k][0] - ref_doc["hyperparameters"][k]["mean"]) / ref_doc["hyperparameters"][k]["sd"] for k in hyper])
         ok = dm <= tm and dv <= tv and dh <= th
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}: max|dmean|={dm:.4f} max|dvar|={dv:.4f} max hyper-mean error={dh:.3f} sd")

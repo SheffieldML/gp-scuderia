@@ -33,6 +33,26 @@ for i, case in enumerate(bench["cases"]):
     print("%-5s %-24s fd gap %.1e, wrong-conversion deviation %.3g" % ("ok" if good else "FAIL", case["id"], fd_gap, bad_dev))
     status |= not good
 
+# NaN and infinity never count as agreement, wherever they fall (max() alone would drop a NaN)
+nan, inf = float("nan"), float("inf")
+for what, g in (("first", {"a": nan, "b": [1.0, 2.0]}), ("last", {"a": 1.0, "b": [1.0, nan]}), ("infinite", {"a": inf, "b": [1.0, 2.0]})):
+    dev, why = B.gradient_deviation(g, {"a": 1.0, "b": [1.0, 2.0]}, tol)
+    good = dev == inf and "not finite" in (why or "")
+    print("%-5s a non-finite gradient (%s) is a mismatch" % ("ok" if good else "FAIL", what)); status |= not good
+dev, _ = B.gradient_deviation({"a": inf}, {"a": inf}, tol)
+print("%-5s a non-finite reference matches nothing" % ("ok" if dev == inf else "FAIL")); status |= dev != inf
+
+doc, Xnew = B.make_model(bench, bench["cases"][0], 0)
+real = gpy_adapter.gradient
+gpy_adapter.gradient = lambda d: {**real(d), "likelihood.variance": nan}
+try:
+    B.oracle_gradient(doc, Xnew); good = False
+except SystemExit:
+    good = True
+finally:
+    gpy_adapter.gradient = real
+print("%-5s the generator refuses a NaN oracle gradient" % ("ok" if good else "FAIL")); status |= not good
+
 task_schema = json.loads((root / "schemas/task.schema.json").read_text())
 result_schema = json.loads((root / "schemas/result.schema.json").read_text())
 t1 = {"schema": "gp-scuderia-task/1", "tasks": [{"name": "a", "golden": "a.json"}]}

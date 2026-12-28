@@ -231,7 +231,7 @@ def check_properties(bench, ll):
     p = bench["properties"]; exact = ll.get(p["exact"])
     # roundoff allowance: absolute, plus relative to the size of the log likelihood (GPy's own
     # DTCVar exceeds the exact value by 4e-6 at M=512, n=2000, where |LL| is about 2000)
-    slack = p.get("slack", 1e-6) + p.get("rel_slack", 1e-8) * abs(exact if exact is not None else 0.0)
+    slack = p.get("slack", 1e-6) + p.get("rel_slack", 1e-8) * abs(exact if exact is not None and np.isfinite(exact) else 0.0)
     sizes = p["sizes"]
     dv = {m: ll.get("dtcvar_%d" % m) for m in sizes}
     ft = {m: ll.get("fitc_%d" % m) for m in sizes}
@@ -244,13 +244,15 @@ def check_properties(bench, ll):
     if exact is None or not have:
         rec("dtcvar_lower_bound", "skipped", "needs the exact case and at least one DTCVar case")
     else:
-        viol = [(m, dv[m] - exact) for m in have if dv[m] > exact + slack]
+        # a non-finite value satisfies no inequality, so it is a violation
+        viol = [(m, dv[m] - exact) for m in have if not (np.isfinite([dv[m], exact]).all() and dv[m] <= exact + slack)]
         rec("dtcvar_lower_bound", "mismatch" if viol else "match",
             "DTCVar exceeds the exact log likelihood at M=%s by %s" % tuple(map(str, (viol[0][0], "%.3g" % viol[0][1]))) if viol else "")
     if len(have) < 2:
         rec("dtcvar_monotone_in_M", "skipped", "needs at least two DTCVar cases")
     else:
-        viol = [(a, b, dv[a] - dv[b]) for a, b in zip(have, have[1:]) if dv[b] < dv[a] - slack]
+        viol = [(a, b, dv[a] - dv[b]) for a, b in zip(have, have[1:])
+                if not (np.isfinite([dv[a], dv[b]]).all() and dv[b] >= dv[a] - slack)]
         rec("dtcvar_monotone_in_M", "mismatch" if viol else "match",
             "DTCVar falls from M=%d to M=%d by %.3g" % viol[0] if viol else "")
     table = {"exact": exact, "rows": [{"M": m, "dtcvar": dv[m], "fitc": ft[m],
@@ -265,18 +267,16 @@ def oracle_gradient(doc, Xnew):
     from gp_scuderia import gpy_adapter
     doc = dict(doc); doc["x-reference"] = {"Xnew": Xnew}
     a, fd = gpy_adapter.gradient(doc), gpy_adapter.gradient_fd(doc)
-    worst = 0.0
-    for k in a:
-        x, y = np.atleast_1d(a[k]), np.atleast_1d(fd[k])
-        worst = max(worst, float(np.max(np.abs(x - y) / (1e-6 + np.abs(y)))))
-    if worst > 1e-4:
+    rel = [np.max(np.abs(np.atleast_1d(a[k]) - np.atleast_1d(fd[k])) / (1e-6 + np.abs(np.atleast_1d(fd[k])))) for k in a]
+    worst = float(np.max(rel))      # np.max keeps a NaN
+    if not worst <= 1e-4:
         raise SystemExit("oracle gradient disagrees with finite differences (max rel %.2g) for %s" % (worst, doc.get("x-descriptors")))
     return {k: (np.asarray(v).tolist() if np.ndim(v) else float(v)) for k, v in a.items()}, worst
 
 
 def gradient_deviation(g, ref, tol):
     """Worst |a - r| / (atol + rtol |r|) over every wire parameter; 1.0 is the tolerance. Missing
-    or extra keys, or a different vector length, make the deviation infinite."""
+    or extra keys, a different vector length, or a non-finite entry make the deviation infinite."""
     if set(g) != set(ref):
         return float("inf"), "parameter keys differ: %s" % sorted(set(g) ^ set(ref))
     worst = 0.0
@@ -284,6 +284,8 @@ def gradient_deviation(g, ref, tol):
         a, r = np.atleast_1d(np.asarray(g[k], float)), np.atleast_1d(np.asarray(r, float))
         if a.shape != r.shape:
             return float("inf"), "%s has shape %s, expected %s" % (k, a.shape, r.shape)
+        if not (np.isfinite(a).all() and np.isfinite(r).all()):     # max() would drop a NaN
+            return float("inf"), "%s is not finite" % k
         worst = max(worst, float(np.max(np.abs(a - r) / (tol["atol"] + tol["rtol"] * np.abs(r)))))
     return worst, None
 
@@ -375,21 +377,21 @@ def latent_reference(bench, doc):
         finally:
             gpy_adapter.KUU_JITTER = None
         own = gpy_adapter.bound(doc)["bound_without_kl"]
-        if abs(own - ll) > 1e-6:
+        if not abs(own - ll) <= 1e-6:      # also refuses NaN
             raise SystemExit("GPy's latent bound %.10g differs from its sparse GP %.10g in the collapse limit" % (own, ll))
         ref = {"bound_without_kl": ll, "oracle": "GPy sparse GP (dtcvar) at inputs mu; no psi statistic involved"}
     elif kind == "latent_gradient":
         a, fd = gpy_adapter.gradient(doc), gpy_adapter.gradient_fd(doc)
         worst, why = gradient_deviation(a, fd, bench["tolerance"]["gradient"])   # 1.0 is the benchmark tolerance
-        if why or worst > 0.1:
+        if why or not worst <= 0.1:
             raise SystemExit("GPy's latent gradient disagrees with finite differences (%.2g of the tolerance; %s) for %s"
                              % (worst, why, doc.get("x-descriptors")))
         ref = {"gradient": a, "gradient_fd_deviation_over_tolerance": worst,
                "oracle": "GPy analytic gradient of bound_without_kl - kl, checked against central differences"}
     else:
         gh, gp = gauss_hermite_psi(doc), gpy_adapter.psi(doc)
-        worst = max(float(np.max(np.abs(gh[k] - np.asarray(gp[k])))) for k in gh)
-        if worst > 1e-7:
+        worst = float(np.max([np.max(np.abs(gh[k] - np.asarray(gp[k]))) for k in gh]))      # np.max keeps a NaN
+        if not worst <= 1e-7:
             raise SystemExit("GPy psi statistics differ from Gauss-Hermite by %.3g" % worst)
         ref = {k: v.tolist() for k, v in gh.items()}
         ref.update(oracle="Gauss-Hermite quadrature, 48 nodes per dimension (cross-checked against GPy to 1e-7)",

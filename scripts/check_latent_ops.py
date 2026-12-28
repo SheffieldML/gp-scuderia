@@ -147,6 +147,27 @@ check("gradient comparison flags dL/dlog S in place of dL/dS", dv > 1)
 r = run.run_tasks(A.reference, [{"name": "g", "golden": str(path), "operations": ["gradient"]}], A.gradient)["g"]
 check("runner returns the latent gradient", "gradient" in r and "latent.mean" in r["gradient"])
 
+# The generator refuses NaN from GPy in each cross-check of a latent reference.
+nan = float("nan")
+for name, patch in (("psi_statistics", {"psi": lambda d, real=A.psi: {**real(d), "psi2": np.full_like(np.asarray(real(d)["psi2"]), nan)}}),
+                    ("gplvm_collapse_to_sparse", {"bound": lambda d, real=A.bound: {**real(d), "bound_without_kl": nan}}),
+                    ("gplvm_gradient_agreement", {"gradient": lambda d, real=A.gradient: {**real(d), "likelihood.variance": nan}})):
+    bench_ = next(b_ for b_ in B.benchmarks() if b_["name"] == name)
+    made = B.make_latent_model(bench_, bench_["cases"][0], 0)
+    made = made[0] if isinstance(made, tuple) else made
+    saved = {k_: getattr(A, k_) for k_ in patch}
+    B.latent_reference(bench_, made)      # the unpatched reference is accepted
+    for k_, f_ in patch.items():
+        setattr(A, k_, f_)
+    try:
+        B.latent_reference(bench_, made); refused = False
+    except SystemExit:
+        refused = True
+    finally:
+        for k_, f_ in saved.items():
+            setattr(A, k_, f_)
+    check("the generator refuses a NaN in %s" % name, refused)
+
 # a framework that declares only `gradient` (sparse regression) must not be sent latent documents
 sys.path.insert(0, str(root / "scripts"))
 import benchmarks as B
