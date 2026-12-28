@@ -8,6 +8,7 @@ __pycache__/
 .rlib/
 .julia-dist/
 .julia-depot/
+results/
 
 # VibeSafe System Files (Auto-added during installation)
 # These are VibeSafe infrastructure - not your project content
