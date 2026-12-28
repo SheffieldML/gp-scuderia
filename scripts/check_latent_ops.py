@@ -133,6 +133,11 @@ finally:
             sys.modules.pop(k_, None)
         else:
             sys.modules[k_] = v_
+# A bound the runner writes as null is NaN: it fails, and a `known` entry does not excuse it.
+dev, _ = B.latent_deviation("latent_bound", {"bound": {"bound_without_kl": None, "kl": 1.0}}, {"bound_without_kl": 1.0, "kl": 1.0})
+rec = {"status": "mismatch", "deviation": dev}
+B.apply_known(rec, "x")
+check("a null bound is NaN, and is never known", np.isnan(dev["bound_without_kl"]) and dev["kl"] == 0.0 and not rec["ok"])
 # Latent gradient: analytic against central differences, and the log-space mistake is caught.
 g = A.gradient(doc); fd = A.gradient_fd(doc)
 gtol = {"atol": 1e-4, "rtol": 1e-3}

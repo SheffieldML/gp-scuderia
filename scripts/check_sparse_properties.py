@@ -6,13 +6,15 @@ the bug the lower-bound check exists to catch, must fail; a DTCVar that falls as
 grows must fail the monotonicity check.
 
 Also checks the model type written for sparse and exact cases, and the rules for `known` entries:
-only a mismatch can be known, and an entry applies only to the oracles it names.
+only a mismatch can be known, an entry applies only to the oracles it names, and no entry excuses a
+result that is not finite. The last is also checked through `run`, with a stub in place of a framework.
 """
-import pathlib, sys
+import contextlib, io, json, pathlib, sys, tempfile
 import numpy as np, yaml
 
 root = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts")); sys.path.insert(0, str(root / "python"))
+import benchmarks as B
 from benchmarks import apply_known, benchmarks, check_properties, known_reasons, make_model, _stationary_K
 
 bench = yaml.safe_load((root / "benchmarks" / "sparse_properties.yaml").read_text())
@@ -91,6 +93,98 @@ check("an unlisted mismatch fails", settle("mismatch", None) == ("mismatch", Fal
 check("a known refusal or error still fails", all(settle(s, r) == (s, False) for s in ("refused", "error") for r in ("x", "intermittent: x")))
 check("a known case that matches fails, so its entry is removed", settle("match", "x") == ("match", False))
 check("an intermittent case may match or not", settle("match", "intermittent: x") == ("match", True) and settle("mismatch", "intermittent: x") == ("known", True))
+
+# No entry covers a result that is not finite: `known` explains a difference between two numbers.
+inf = float("inf")
+
+
+def settle_deviation(dev, reason):
+    rec = {"status": "mismatch", "deviation": dev}
+    apply_known(rec, reason)
+    return rec
+
+
+for label, value in (("NaN", nan), ("infinite", inf)):
+    recs = [settle_deviation({"log_likelihood": 0.1, "mean": value, "var": 0.1}, r) for r in ("x", "intermittent: x")]
+    check("a known case whose deviation is %s fails, and the reason names it" % label,
+          all((r["status"], r["ok"]) == ("mismatch", False) and "mean" in r["reason"] for r in recs))
+check("a known case with a large finite deviation passes",
+      settle_deviation({"log_likelihood": 1e6, "mean": 0.1}, "x")["status"] == "known")
+
+
+def run_stub(change=None, known=("dtcvar_4", "dtcvar_8", "fitc_4", "dtcvar_monotone_in_M")):
+    """`benchmarks run` on small cases. The stub framework returns the reference, except that every known
+    case is off by 0.01, enough to break monotonicity too; `change` edits its results. Returns
+    (exit code, {case: record})."""
+    spec = {"name": "stub", "seed": 0, "shared_data": True, "tolerance": {"log_likelihood": 1e-4, "mean": 1e-5, "var": 1e-5},
+            "base": {"n": 8, "input_dim": 1, "kernel": kern}, "properties": {"exact": "exact", "sizes": [2, 4, 8]},
+            "cases": [], "known": {"gpy": {c: "a convention" for c in known}}}
+    ll = {"exact": -10.0, "dtcvar_2": -12.0, "dtcvar_4": -11.0, "dtcvar_8": -11.0, "fitc_4": -9.0}
+    out = {c: {"log_likelihood": v, "mean": [[0.0]], "var": [[1.0]]} for c, v in ll.items()}
+    for c, d in (("dtcvar_4", 0.01), ("dtcvar_8", -0.01), ("fitc_4", 0.01)):
+        out[c]["log_likelihood"] += d
+    if change:
+        change(out)
+    saved = B.benchmarks, B.launch
+    with tempfile.TemporaryDirectory() as tmp:
+        for c, v in ll.items():
+            a = c.split("_")[0]
+            doc, _ = make_model(spec, {"id": c, "approximation": "ftc" if a == "exact" else a,
+                                       "inducing": 0 if a == "exact" else int(c.split("_")[1])}, 0)
+            doc["x-reference"] = {"oracle": "stub", "log_likelihood": v, "mean": [[0.0]], "var": [[1.0]], "tolerance": spec["tolerance"]}
+            (pathlib.Path(tmp) / ("stub__%s.yaml" % c)).write_text(yaml.safe_dump(doc))
+        js = pathlib.Path(tmp) / "out" / "r.json"
+        # through JSON, as a runner's result file is
+        B.benchmarks, B.launch = lambda: [spec], lambda *a, **k: json.loads(json.dumps({"stub__" + c: r for c, r in out.items()}))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                B.run("gpy", tmp, "pinned", js)
+        except SystemExit as e:
+            return e.code, {r["case"]: r for r in json.loads(js.read_text())["results"]}
+        except TypeError as e:
+            return "crashed: %s" % e, {}
+        finally:
+            B.benchmarks, B.launch = saved
+
+
+def plant(case, key, value):
+    def change(out):
+        out[case][key] = value
+    return change
+
+
+code, got = run_stub()
+check("run passes genuine known differences, in cases and properties",
+      code == 0 and all(got[c]["status"] == "known" for c in ("dtcvar_4", "dtcvar_8", "fitc_4", "dtcvar_monotone_in_M")))
+code, _ = run_stub(known=())
+check("run fails the same differences when they are not listed", code == 1)
+# None is JSON null, which is how jsonencode in Octave writes NaN; jsonlite in R writes the string.
+for label, value in (("NaN", nan), ("infinite", -inf), ("null", None), ('"NaN"', "NaN")):
+    code, got = run_stub(plant("dtcvar_8", "log_likelihood", value))
+    check("run fails a known case whose log likelihood is %s, and its known property" % label,
+          code == 1 and not got["dtcvar_8"]["ok"] and not got["dtcvar_monotone_in_M"]["ok"])
+    code, got = run_stub(plant("fitc_4", "var", [[value]]))
+    check("run fails a known case whose variance is %s" % label,
+          code == 1 and not got["fitc_4"]["ok"] and got["dtcvar_monotone_in_M"]["ok"])
+
+
+def fall_then_nan(out):
+    out["dtcvar_4"]["log_likelihood"] = -13.0
+    out["dtcvar_8"]["log_likelihood"] = nan
+
+
+code, got = run_stub(fall_then_nan)
+check("a NaN after a finite violation still fails the known property", code == 1 and not got["dtcvar_monotone_in_M"]["ok"])
+
+
+def refuse(out):
+    out["dtcvar_4"] = out["dtcvar_8"] = {"refused": "not supported"}
+
+
+code, got = run_stub(refuse)
+check("a case that returned nothing fails itself, and its property is skipped, not failed",
+      code == 1 and got["dtcvar_8"]["status"] == "refused" and got["dtcvar_monotone_in_M"]["status"] == "skipped"
+      and got["dtcvar_monotone_in_M"]["ok"])
 
 # Every known entry names a case or property that exists, so a misspelt one cannot sit unnoticed.
 stray = [(b["name"], f, c) for b in benchmarks() for f, cs in (b.get("known") or {}).items() for c in cs

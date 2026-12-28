@@ -9,7 +9,8 @@ frameworks/<name>.yaml, features derived from the model as in compare.py) throug
 contract and compares with the references. A case outside the framework's capabilities is
 `skipped`. A benchmark may list `known: {framework: {case: reason}}`; a mismatch recorded there is
 `known` and does not fail the build, but a known case that starts to match is reported as an
-unexpected pass so the entry gets removed. A refusal or an error is never `known`. A reason may instead be
+unexpected pass so the entry gets removed. A refusal, an error or a result that is not finite is never
+`known`. A reason may instead be
 `{why: ..., fixed_by: feature}`, which stops applying once the oracle GPy reports that feature in
 x-reference.oracle_features, or `{why: ..., introduced_by: feature}`, which applies only once it does.
 A reason that starts with `intermittent:` depends on rounding, so a match is accepted too.
@@ -226,6 +227,7 @@ def check_properties(bench, ll):
     each DTCVar value is a lower bound on the exact value, and DTCVar does not decrease as the
     nested inducing set grows. Reported only: the FITC minus exact gap and both curves in M, which
     describe approximation quality but are not guaranteed by theory.
+    A mismatch that involves a non-finite value lists it under `non_finite`, so `known` cannot excuse it.
     Returns (records, table); a record is {property, status, ok, reason}.
     """
     p = bench["properties"]; exact = ll.get(p["exact"])
@@ -237,24 +239,29 @@ def check_properties(bench, ll):
     ft = {m: ll.get("fitc_%d" % m) for m in sizes}
     recs = []
 
-    def rec(name, status, reason=""):
+    def rec(name, status, reason="", used=()):
         recs.append({"benchmark": bench["name"], "case": name, "name": "%s__%s" % (bench["name"], name),
                      "status": status, "ok": status in ("match", "skipped"), "reason": reason})
+        wrong = [c for c, v in used if not np.isfinite(v)]
+        if wrong:
+            recs[-1]["non_finite"] = wrong
     have = [m for m in sizes if dv[m] is not None]
+    used = [("dtcvar_%d" % m, dv[m]) for m in have]
     if exact is None or not have:
         rec("dtcvar_lower_bound", "skipped", "needs the exact case and at least one DTCVar case")
     else:
         # a non-finite value satisfies no inequality, so it is a violation
         viol = [(m, dv[m] - exact) for m in have if not (np.isfinite([dv[m], exact]).all() and dv[m] <= exact + slack)]
         rec("dtcvar_lower_bound", "mismatch" if viol else "match",
-            "DTCVar exceeds the exact log likelihood at M=%s by %s" % tuple(map(str, (viol[0][0], "%.3g" % viol[0][1]))) if viol else "")
+            "DTCVar exceeds the exact log likelihood at M=%s by %s" % tuple(map(str, (viol[0][0], "%.3g" % viol[0][1]))) if viol else "",
+            [(p["exact"], exact)] + used)
     if len(have) < 2:
         rec("dtcvar_monotone_in_M", "skipped", "needs at least two DTCVar cases")
     else:
         viol = [(a, b, dv[a] - dv[b]) for a, b in zip(have, have[1:])
                 if not (np.isfinite([dv[a], dv[b]]).all() and dv[b] >= dv[a] - slack)]
         rec("dtcvar_monotone_in_M", "mismatch" if viol else "match",
-            "DTCVar falls from M=%d to M=%d by %.3g" % viol[0] if viol else "")
+            "DTCVar falls from M=%d to M=%d by %.3g" % viol[0] if viol else "", used)
     table = {"exact": exact, "rows": [{"M": m, "dtcvar": dv[m], "fitc": ft[m],
              "fitc_gap": (ft[m] - exact) if ft[m] is not None and exact is not None else None} for m in sizes]}
     return recs, table
@@ -416,7 +423,7 @@ def latent_deviation(kind, g, ref):
             else:
                 dev[k] = float(np.max(np.abs(a - r)))
         return dev, "; ".join(wrong) or None
-    return {k: abs(g["bound"][k] - ref[k]) for k in ("bound_without_kl", "kl") if k in ref}, None
+    return {k: float(abs(_numbers(g["bound"][k]) - ref[k])) for k in ("bound_without_kl", "kl") if k in ref}, None
 
 
 def known_reasons(benches, oracle_features):
@@ -436,10 +443,16 @@ def known_reasons(benches, oracle_features):
 
 
 def apply_known(rec, reason):
-    """Settle a compared case's status and `ok`, given its `known` reason (None if it has none).
+    """Settle the status and `ok` of a compared case or property, given its `known` reason (None if it has none).
 
-    Only a mismatch can be known. A refusal or an error means nothing was compared, so it still fails."""
-    if reason and rec["status"] == "mismatch":
+    Only a mismatch between finite numbers can be known. A refusal or an error means nothing was compared, so
+    it still fails. So does a NaN or infinite result, which no difference of convention explains. A deviation is
+    also infinite when the shapes or parameter names differ, and then there is nothing to compare either."""
+    wrong = rec.get("non_finite") or [k for k, v in rec.get("deviation", {}).items() if not np.isfinite(v)]
+    if reason and rec["status"] == "mismatch" and wrong:
+        why = " (%s)" % rec["detail"] if rec.get("detail") else ""
+        rec.update(ok=False, reason="not finite: %s%s; a known difference does not cover this" % (", ".join(wrong), why))
+    elif reason and rec["status"] == "mismatch":
         rec.update(status="known", reason=reason, ok=True)
     elif reason and rec["status"] == "match" and reason.startswith("intermittent:"):
         rec.update(reason="known intermittent difference, did not occur on this run", ok=True)
@@ -447,6 +460,12 @@ def apply_known(rec, reason):
         rec.update(ok=False, reason="known failure now matches; remove it from the benchmark")
     else:
         rec["ok"] = rec["status"] == "match"
+
+
+def _numbers(v):
+    """A runner's value as a float array. A missing number, which some JSON writers use for NaN (null, or the
+    string "NaN"), becomes NaN and so fails the comparison."""
+    return np.asarray(v, float)
 
 
 def generate(out, tier=None):
@@ -644,9 +663,9 @@ def run(fw, data, mode, json_out, tier="pr", profile=None):
                 if why_not:
                     rec["detail"] = why_not
             else:
-                dev = {"log_likelihood": abs(g["log_likelihood"] - ref["log_likelihood"]),
-                       "mean": float(np.abs(np.array(g["mean"]) - ref["mean"]).max()),
-                       "var": float(np.abs(np.array(g["var"]) - ref["var"]).max())}
+                dev = {"log_likelihood": float(abs(_numbers(g["log_likelihood"]) - ref["log_likelihood"])),
+                       "mean": float(np.abs(_numbers(g["mean"]) - ref["mean"]).max()),
+                       "var": float(np.abs(_numbers(g["var"]) - ref["var"]).max())}
                 rec.update(deviation=dev, tolerance={k: tol[k] for k in dev},
                            status="match" if all(dev[k] <= tol[k] for k in dev) else "mismatch")
             apply_known(rec, known.get((fw, n)))
@@ -654,7 +673,7 @@ def run(fw, data, mode, json_out, tier="pr", profile=None):
         results.append(rec)
         dev = rec.get("deviation")
         print("%-5s %-34s %-8s %s" % ("ok" if rec["ok"] else "FAIL", n, rec["status"],
-              ("max dev/tol = %.2g" % max(dev[k] / rec["tolerance"][k] for k in dev)) if dev else rec.get("reason", "")[:80]))
+              ("max dev/tol = %.2g" % np.max([dev[k] / rec["tolerance"][k] for k in dev])) if dev else rec.get("reason", "")[:80]))
     sparse = {}
     for b in benchmarks():
         if "properties" not in b or not bench_in_tier(b, tier):
@@ -663,16 +682,13 @@ def run(fw, data, mode, json_out, tier="pr", profile=None):
         for r_ in results:
             if r_["benchmark"] == b["name"]:
                 g = raw.get(r_["name"])
-                lls[r_["case"]] = g["log_likelihood"] if g and "log_likelihood" in g else None
+                # None: the case was not run, or was refused or failed. A null from the runner is NaN instead.
+                lls[r_["case"]] = float(_numbers(g["log_likelihood"])) if g and "log_likelihood" in g else None
         recs, table = check_properties(b, lls)
         for r_ in recs:
             k = known.get((fw, r_["name"]))
-            if k and r_["status"] == "mismatch":
-                r_.update(status="known", reason=k, ok=True)
-            elif k and r_["status"] == "match" and k.startswith("intermittent:"):
-                r_.update(reason="known intermittent issue, did not occur on this run")
-            elif k and r_["status"] == "match":
-                r_.update(ok=False, reason="known failure now holds; remove it from the benchmark")
+            if k and r_["status"] != "skipped":
+                apply_known(r_, k)
             bad += not r_["ok"]
             print("%-5s %-34s %-8s %s" % ("ok" if r_["ok"] else "FAIL", r_["name"], r_["status"], r_["reason"][:80]))
         results.extend(recs); sparse[b["name"]] = table
