@@ -21,14 +21,16 @@ records = {n: any_reference_record(d) for n, d in goldens.items()}
 # Behaviour is selected by golden log-likelihood, which is unique per golden.
 crash, raise_, refuse = "ftc_icm", "ftc_lcm", "ftc_standardize"
 stub.write_text('''
-import os
+import os, sys
 from gp_scuderia._common import UnsupportedByFramework
 from gp_scuderia.references import any_reference_record
 LL = %r
 def reference(doc, Xnew):
     ref = any_reference_record(doc)
     ll = ref["log_likelihood"]
-    if ll == LL["crash"]: os._exit(3)
+    if ll == LL["crash"]:
+        sys.stderr.write("stub cause\\n" + "noise\\n" * 2000 + "stub last line\\n"); sys.stderr.flush()
+        os._exit(3)
     if ll == LL["raise"]: raise RuntimeError("stub failure")
     if ll == LL["refuse"]: raise UnsupportedByFramework("stub refusal")
     return {k: ref[k] for k in ("log_likelihood", "mean", "var")}
@@ -60,7 +62,11 @@ def verify(kind, res, exact):
     check("[%s] other %d tasks intact after the crash" % (kind, len(others)),
           all(same(res[n]["log_likelihood"], ref(n)) for n in others))
 
-verify("python", compare.launch("stub", {"kind": "python", "entry": "stub_runner:reference"}, tasks, {}), exact=True)
+res = compare.launch("stub", {"kind": "python", "entry": "stub_runner:reference"}, tasks, {})
+verify("python", res, exact=True)
+why = res[crash].get("error", "")
+check("[python] a long crash message keeps the start and end of stderr",
+      "stub cause" in why and why.endswith("stub last line") and "characters omitted" in why and len(why) < 2000)
 
 import shutil, subprocess
 has_r = bool(shutil.which("Rscript")) and subprocess.run(["Rscript", "--vanilla", "-e", "library(jsonlite)"], capture_output=True).returncode == 0

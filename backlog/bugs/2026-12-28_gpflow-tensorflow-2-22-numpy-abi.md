@@ -1,7 +1,7 @@
 ---
 id: "2026-12-28_gpflow-tensorflow-2-22-numpy-abi"
 title: "GPflow and GPflux crash with TensorFlow 2.22 and NumPy 1.26"
-status: "Proposed"
+status: "In Progress"
 priority: "Medium"
 created: "2026-12-28"
 last_updated: "2026-12-28"
@@ -99,8 +99,8 @@ Forcing NumPy 2 in the `latest` jobs is not proposed: it would test a combinatio
 ## Acceptance Criteria
 
 - [ ] The `gpflow, latest` and `gpflux, latest` jobs run every golden without a crash on Linux
-- [ ] No tolerance or expected outcome is changed
-- [ ] A crash message in the results shows the start and the end of stderr
+- [x] No tolerance or expected outcome is changed
+- [x] A crash message in the results shows the start and the end of stderr
 - [ ] Decision recorded on reporting the fault to TensorFlow
 
 ## Related
@@ -112,3 +112,16 @@ Forcing NumPy 2 in the `latest` jobs is not proposed: it would test a combinatio
 ### 2026-12-28
 
 Task created with the cause identified. No fix applied.
+
+Proposed fixes 1 and 2 applied. `launch` now keeps the first 1500 and last 300 characters of stderr, and
+`scripts/check_runner_contract.py` checks it; that check fails with the old truncation.
+
+Tested on macOS arm64 with environments installed by pip from the CI files:
+
+- New `ci/latest-gpflow.txt` and `ci/latest-gpflux.txt`: both resolve to TensorFlow 2.21.0. `compare.py` compares
+  7 goldens for GPflow and 2 for GPflux, with no mismatches or errors.
+- Old `ci/latest-gpflow.txt` (TensorFlow 2.22.1): the same 14 goldens still crash, and every message now
+  includes the NumPy C-API line.
+
+Still open: a run of the `latest` jobs on Linux, which only scheduled and manual runs include, and the decision on
+reporting the fault to TensorFlow.

@@ -22,6 +22,14 @@ THREAD_VARS = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THR
                "XLA_FLAGS": "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1"}
 
 
+def excerpt(text, head=1500, tail=300):
+    """The start and end of a crashed runner's stderr: the cause is often on the first lines."""
+    text = text.strip()
+    if len(text) <= head + tail:
+        return text
+    return "%s\n... [%d characters omitted] ...\n%s" % (text[:head], len(text) - head - tail, text[-tail:])
+
+
 def launch(fw, runner, tasks, extra, threads=None):
     """Run tasks through the process-level contract (task file in, result file out).
 
@@ -57,7 +65,7 @@ def launch(fw, runner, tasks, extra, threads=None):
                    "--task", str(task), "--out", str(out)]
         p = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         if p.returncode != 0 or not out.exists():
-            return None, "runner crashed (rc=%s): %s" % (p.returncode, p.stderr.strip()[-300:])
+            return None, "runner crashed (rc=%s): %s" % (p.returncode, excerpt(p.stderr))
         return json.loads(out.read_text()), None
 
     raw, why = once(tasks, "batch")

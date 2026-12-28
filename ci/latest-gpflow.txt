@@ -1,5 +1,7 @@
 gpflow
-tensorflow
+# 2.22 needs NumPy 2 but does not say so, and GPflow needs NumPy < 2, so the pair crashes.
+# See backlog/bugs/2026-12-28_gpflow-tensorflow-2-22-numpy-abi.md
+tensorflow!=2.22.*
 tensorflow-probability
 tf-keras
 PyYAML
