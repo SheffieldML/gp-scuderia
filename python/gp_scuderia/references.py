@@ -5,11 +5,11 @@ import re
 
 import yaml
 
-_ROOT = pathlib.Path(__file__).resolve().parents[2]
+from .paths import root as _data_root
 
 
 def references_dir(root=None):
-    return pathlib.Path(root or _ROOT) / "references"
+    return pathlib.Path(root or _data_root()) / "references"
 
 
 def glob_match(path, pattern):
@@ -129,6 +129,19 @@ def select_reference(doc, profile_id=None, golden_rel=None, root=None):
     if pid not in ref:
         raise KeyError("golden has no x-reference entry for profile %s" % pid)
     return pid, ref[pid], query
+
+
+def with_only_profile(doc, profile_id):
+    """Copy of doc whose x-reference holds only profile_id's record (CIP-0011).
+
+    A runner may read conventions such as jitter from the golden, so it must not see another
+    profile's record. Legacy flat blocks are returned unchanged.
+    """
+    ref = doc.get("x-reference") or {}
+    if not is_structured_reference(ref):
+        return doc
+    keep = {k: v for k, v in ref.items() if k in ("Xnew", "frozen_eps") or k == profile_id}
+    return {**doc, "x-reference": keep}
 
 
 def any_reference_record(doc):

@@ -40,9 +40,9 @@ x-reference:
       profile: gpy@1.13.2
     tolerance: {log_likelihood: 0.0001, mean: 1.0e-07, var: 1.0e-05, category: A}
   gpy@1.16.0:
-    log_likelihood: -5.057372431473991
-    mean: [-0.06972589070470193, 0.45189356597825525, 0.07030569162611215]
-    var: [0.33610809407586983, 0.33441675341328225, 0.539955201269801]
+    log_likelihood: -5.057372405922296
+    mean: [-0.06972589156370317, 0.4518935699725814, 0.07030569059100053]
+    var: [0.3361080891131868, 0.3344167483677247, 0.539955195258005]
     oracle:
       kind: library
       framework: gpy
@@ -54,7 +54,14 @@ x-reference:
       scipy: 1.17.1
       jitter: {exact: 0.0, vardtc_kuu: 1.0e-06, fitc_kuu: 1.0e-06}
       profile: gpy@1.16.0
-    tolerance: {log_likelihood: 0.0001, mean: 1.0e-07, var: 1.0e-05, category: A}
+    tolerance:
+      log_likelihood: 0.0001
+      mean: 1.0e-07
+      var: 1.0e-05
+      category: A
+      gradient: {rtol: 1.0e-05, atol: 1.0e-08}
+    gradient: {kernel.parts.0.variance: -1.4546113426078908, kernel.parts.0.lengthscale: 0.7928797371580645,
+      kernel.parts.1.variance: -2.5551695031907053, likelihood.variance: -2.5551695031907053}
 x-query:
   Xnew:
   - [-1.5]
