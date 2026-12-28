@@ -79,7 +79,7 @@ for p in sorted((root / "examples").glob("laplace_*.yaml")):
     d = [abs(ll - ref["log_likelihood"]), np.abs(mu - ref["latent_mean"]).max(),
          np.abs(s2 - ref["latent_var"]).max(), np.abs(mean - ref["mean"]).max(),
          np.abs(var - ref["var"]).max()]
-    ok = d[0] <= tol["log_likelihood"] and max(d[1], d[3]) <= tol["mean"] and max(d[2], d[4]) <= tol["var"]
+    ok = d[0] <= tol["log_likelihood"] and np.max([d[1], d[3]]) <= tol["mean"] and np.max([d[2], d[4]]) <= tol["var"]
     print(("ok   " if ok else "FAIL ") + "%s: independent numpy Laplace matches (dLL=%.2g dmu=%.2g ds2=%.2g dmean=%.2g dvar=%.2g)"
           % ((p.stem,) + tuple(d)))
     bad += (not ok)

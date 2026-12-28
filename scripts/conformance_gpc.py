@@ -59,7 +59,7 @@ for name in ["laplace_bernoulli", "laplace_poisson"]:
          np.abs(np.array(g["mean"]) - ref["mean"]).max(), np.abs(np.array(g["var"]) - ref["var"]).max(),
          np.abs(np.array(g["latent_mean"]) - ref["latent_mean"]).max(),
          np.abs(np.array(g["latent_var"]) - ref["latent_var"]).max()]
-    check(d[0] <= tol["log_likelihood"] and max(d[1], d[3]) <= tol["mean"] and max(d[2], d[4]) <= tol["var"],
+    check(d[0] <= tol["log_likelihood"] and np.max([d[1], d[3]]) <= tol["mean"] and np.max([d[2], d[4]]) <= tol["var"],
           "%s matches GPy: dLL=%.2g dmean=%.2g dvar=%.2g dlatent=%.2g/%.2g" % (name, d[0], d[1], d[2], d[3], d[4]))
     back = I.to_wire(m, doc)
     check(back["likelihood"] == doc["likelihood"] and back["inference"] == "laplace"

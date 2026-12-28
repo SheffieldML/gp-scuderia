@@ -36,6 +36,8 @@ def run(corrupt=None, refuse_gradient=False, framework="gpy"):
                 g = {k: (list(v) if isinstance(v, list) else v) for k, v in r["gradient"].items()}
                 if corrupt == "gradient":
                     g["likelihood.variance"] *= 1.01
+                if corrupt == "NaN gradient":
+                    g["likelihood.variance"] = float("nan")
                 if corrupt == "gradient key":
                     del g["likelihood.variance"]
                 res = {"refused": "stand-in refusal"} if refuse_gradient else {"gradient": g}
@@ -82,7 +84,7 @@ check(stored and checked == stored, "every stored gradient is checked (%d)" % le
 check(set(res["bgplvm_rbf_ard"]["deviation"]) >= {"bound_without_kl", "kl", "psi0", "psi1", "psi2", "gradient"},
       "the GPLVM golden is checked on bound, psi and gradient")
 check(all(k == [PROFILE] for k in seen), "the runner sees only the selected profile's record")
-for what, want in (("gradient", stored), ("gradient key", stored), ("bound", {"bgplvm_rbf_ard"}),
+for what, want in (("gradient", stored), ("NaN gradient", stored), ("gradient key", stored), ("bound", {"bgplvm_rbf_ard"}),
                    ("psi", {"bgplvm_rbf_ard"})):
     code, res, _ = run(corrupt=what)
     check(code == 1 and mismatched(res) == want, "a wrong %s fails exactly the goldens that store it" % what)
