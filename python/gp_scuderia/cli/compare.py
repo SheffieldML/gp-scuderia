@@ -91,6 +91,25 @@ def value_deviation(g, ref):
     return dev, lim
 
 
+def elsewhere(doc, against):
+    """Why a golden is not compared under --against: its reference belongs to other profiles."""
+    held = [k for k in doc.get("x-reference") or {} if k not in ("Xnew", "frozen_eps")]
+    return "not compared: reference is %s, not %s" % (" or ".join(held), against)
+
+
+def summary(results, against):
+    """Closing lines: how many goldens were compared, so that skips are not read as passes."""
+    count = {s: sum(r["status"] == s for r in results) for s in ("match", "mismatch", "refused", "error", "skipped")}
+    lines = ["%d goldens: %d compared (%d mismatched), %d refused, %d errors, %d not compared"
+             % (len(results), count["match"] + count["mismatch"], count["mismatch"], count["refused"],
+                count["error"], count["skipped"])]
+    other = sum(r.get("other_profile", False) for r in results)
+    if other:
+        lines.append("%d not compared because their reference is not %s; omit --against to use each golden's "
+                     "default profile (references/default.yaml)" % (other, against))
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("framework", choices=sorted(frameworks))
@@ -130,10 +149,11 @@ def main():
         if e is not None:
             # --against a profile the golden does not carry: skip, not a harness failure.
             if a.against and ("no x-reference entry for profile" in str(e) or "undeclared" in str(e)):
-                rec = {"golden": name, "expected": "skipped", "status": "skipped",
-                       "reason": str(e), "ok": True, "seconds": 0.0, "reference_profile": a.against}
+                why = elsewhere(doc, a.against)
+                rec = {"golden": name, "expected": "skipped", "status": "skipped", "other_profile": True,
+                       "reason": why, "ok": True, "seconds": 0.0, "reference_profile": a.against}
                 results.append(rec)
-                print("ok    %-26s skipped  %s" % (name, e))
+                print("ok    %-26s skipped  %s" % (name, why))
                 continue
             rec = {"golden": name, "expected": "match", "status": "error",
                    "reason": str(e), "ok": False, "seconds": 0.0, "reference_profile": a.against}
@@ -192,6 +212,7 @@ def main():
               ("max dev/tol = %.2g (%s)%s" % (max(dev[k] / rec["tolerance"][k] for k in dev), ", ".join(dev),
                                                  "; gradient " + rec["gradient"][:60] if "gradient" in rec else ""))
               if dev else rec.get("reason", "")[:90]))
+    print("\n" + summary(results, a.against))
     doc = {"framework": fw, "mode": a.mode, "python": platform.python_version(),
            "platform": platform.platform(), "versions": {**versions(rn), **extra},
            "against": a.against, "expected_refusals": sorted(expected_refusals), "results": results}
