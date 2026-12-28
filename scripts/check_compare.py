@@ -57,13 +57,14 @@ def run(corrupt=None, refuse_gradient=False, framework="gpy"):
         path = pathlib.Path(d) / "r.json"
         compare.launch, sys.argv = launch, ["compare.py", framework, "--against", PROFILE, "--json", str(path)]
         try:
-            with contextlib.redirect_stdout(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
                 compare.main()
             code = 0
         except SystemExit as e:
             code = e.code
         finally:
             compare.launch, sys.argv = real, argv
+        run.printed = printed.getvalue()
         results = {r["golden"]: r for r in json.loads(path.read_text())["results"]}
     return code, results, seen
 
@@ -94,4 +95,13 @@ check(res["ftc_rbf_white"]["status"] == "match" and "refused" in res["ftc_rbf_wh
       "another framework's gradient refusal is recorded, not failed")
 code, res, _ = run(framework="gpflow")
 check(res["bgplvm_rbf_ard"]["status"] == "skipped", "GPLVM golden skipped for a framework without bound and psi")
+code, res, _ = run()
+other = {n for n, r in res.items() if r.get("other_profile")}
+check(code == 0 and len(other) == 10 and all(res[n]["status"] == "skipped" for n in other),
+      "goldens without the --against profile are skipped, not failed")
+check(res["ftc_linear_fixed"]["reason"] == "not compared: reference is independent@linear_basis, not " + PROFILE
+      and "reference is gpflow@2.11.2" in res["vi_bernoulli"]["reason"],
+      "a skipped golden names the profile that holds its reference")
+check("11 compared (0 mismatched), 1 refused, 0 errors, 10 not compared" in run.printed
+      and "omit --against" in run.printed, "the summary counts goldens not compared")
 sys.exit(1 if bad else 0)
