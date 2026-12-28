@@ -2,8 +2,8 @@
 author: "Neil Lawrence"
 created: "2026-12-07"
 id: "000F"
-last_updated: "2026-12-07"
-status: "Proposed"
+last_updated: "2026-12-08"
+status: "Accepted"
 compressed: false
 related_requirements: []
 related_cips: ["0004", "0005"]
@@ -22,8 +22,8 @@ title: "CWM-style SoD bake-off: trained SoD vs FITC vs Hybrid (GPy first)"
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted
-- [ ] In Progress
+- [x] Accepted
+- [x] In Progress
 - [ ] Implemented
 - [ ] Closed
 
@@ -96,6 +96,20 @@ Fairness for the GPy slice: float64, fixed seeds, one recorded machine/thread pr
 
 On the first-wave tasks, SoD or Hybrid Pareto-dominates FITC on **hyperparameter-learning time versus test NLPD/MSLL** for most of the *m*-grid. FITC may still win at a fixed **test-time** budget, as in CWM. If the claim fails on modern GPy, the CIP records that as a finding and feeds CIP-0004's pilot matrix design (SoD may still remain a mandatory baseline even if it loses).
 
+### Slice 1 finding (2026-12-08)
+
+First-wave artefacts: `results/bakeoff_sod_fitc.json` / `.csv` (162 rows; gitignored). Tasks `synth_d2`, `synth_d8`, `standin_d8`; *m* ∈ {16, 32, 64, 128, 256, 512}; seeds {0, 1, 2}.
+
+| Lens | Result |
+|------|--------|
+| Equal *m* | FITC best median NLPD in **18/18** cells. Hybrid approaches FITC as *m* grows; pure SoD trails. |
+| Time-matched | Best SoD/Hybrid with train time ≤ median FITC train time at that *m* wins NLPD on **13/18** cells. FITC edges or ties mainly at the largest FITC budgets (*m* = 512, and mid/high *m* on `standin_d8`). |
+| Test s/point | Same order across methods at fixed *m*; not decisive on this *n*. |
+
+**Verdict: yes on the CWM training-time claim, led by Hybrid rather than pure SoD.** Equal-*m* comparisons still favour FITC, exactly as CWM warned. For CIP-0004 A2, keep both baselines; use Hybrid as the primary training-time Pareto arm.
+
+**Pause:** Slice 2 (runner `fit`, multi-framework) waits on the CIP-0004 training sub-CIP or an explicit deferral — do not start it from this finding alone.
+
 ### Delivery slices
 
 **Slice 1 — GPy-only (first backlog after Accept).** A driver such as `scripts/bakeoff_sod_fitc.py` builds seeded arrays, sweeps *m*, fits SoD / FITC / Hybrid in GPy, writes a long-table of metrics versus times, and optionally dumps fitted wire YAML. Documented in `docs/benchmarks.md` as experimental / scheduled, not PR-gating. Does **not** extend `schemas/task.schema.json` with `fit`.
@@ -134,11 +148,11 @@ None yet. Trained evaluation requirements, if written, should live under CIP-000
 
 - [x] CIP drafted (Proposed)
 - [x] CIP-0004 updated to cite SoD/Hybrid and CIP-000F
-- [ ] Accepted
-- [ ] Slice 1: GPy-only SoD / FITC / Hybrid bake-off driver
-- [ ] Slice 1: document experimental bake-off in `docs/benchmarks.md`
-- [ ] Interpret SoD claim on first-wave tasks
-- [ ] Slice 2: migrate to training-protocol `fit` and multi-framework pilot rows
+- [x] Accepted; Slice-1 backlog tasks created
+- [x] Slice 1: GPy-only SoD / FITC / Hybrid bake-off driver (`2026-12-08_sod-fitc-bakeoff-driver`)
+- [x] Slice 1: document experimental bake-off in `docs/benchmarks.md` (`2026-12-08_sod-fitc-bakeoff-docs`)
+- [x] Interpret SoD claim on first-wave tasks (`2026-12-08_sod-claim-interpretation`) — Hybrid-led yes on train-time axis; pause before Slice 2
+- [ ] Slice 2: migrate to training-protocol `fit` and multi-framework pilot rows (paused; needs training sub-CIP)
 
 ## References
 

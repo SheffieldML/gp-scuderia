@@ -180,8 +180,10 @@ def main():
                 dev, lim = value_deviation(unwrap(raw["value"][name]), ref)
             for op, kind in LATENT_OPS.items():
                 if op in ops:
-                    d = latent_deviation(kind, unwrap(raw[op][name]), ref)
+                    d, detail = latent_deviation(kind, unwrap(raw[op][name]), ref)
                     dev.update(d)
+                    if detail:
+                        rec["reason"] = detail
                     lim.update({k: ref["tolerance"].get(k, ref["tolerance"].get("psi")) for k in d})
             if "gradient" in ops:
                 g = raw["gradient"][name]
