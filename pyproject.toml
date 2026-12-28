@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gp-scuderia"
+version = "0.1.0.dev0"
+description = "Shared model format, conformance suite and benchmarks for Gaussian process toolboxes"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{name = "Sheffield Machine Learning contributors"}]
+# Frameworks are never dependencies: install the one under test beside gp-scuderia (CIP-0011).
+dependencies = ["numpy", "PyYAML", "jsonschema"]
+
+[project.urls]
+Repository = "https://github.com/SheffieldML/gp-scuderia"
+
+[project.scripts]
+gp-scuderia = "gp_scuderia.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/gp_scuderia"]
+
+# The data ships inside the package, so pinning a release pins the reference numbers.
+[tool.hatch.build.targets.wheel.force-include]
+schemas = "gp_scuderia/_data/schemas"
+registry = "gp_scuderia/_data/registry"
+examples = "gp_scuderia/_data/examples"
+references = "gp_scuderia/_data/references"
+benchmarks = "gp_scuderia/_data/benchmarks"
+frameworks = "gp_scuderia/_data/frameworks"
+ci = "gp_scuderia/_data/ci"
+
+# An allow-list, so untracked local files never reach a source distribution.
+[tool.hatch.build.targets.sdist]
+only-include = ["python/gp_scuderia", "schemas", "registry", "examples", "references", "benchmarks", "frameworks", "ci"]

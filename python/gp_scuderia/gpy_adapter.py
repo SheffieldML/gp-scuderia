@@ -100,18 +100,26 @@ def convention(jitter):
 
 
 def _oracle_jitter_from_doc(doc):
-    """Legacy x-reference.oracle_jitter, or structured x-reference.<id>.oracle.jitter (CIP-000E)."""
+    """Legacy x-reference.oracle_jitter, or structured x-reference.<id>.oracle.jitter (CIP-000E).
+
+    Profiles may record different jitters. compare.py passes a document holding only the profile it
+    compares against, so its record applies. When several remain, only the installed GPy's own profile
+    can apply; without one the answer is None (GPy's defaults), never another profile's jitters.
+    """
     ref = doc.get("x-reference") or {}
     if "oracle_jitter" in ref:
         return ref["oracle_jitter"]
-    for block in ref.values():
+    found = {}
+    for pid, block in ref.items():
         if isinstance(block, dict):
             oracle = block.get("oracle")
             if isinstance(oracle, dict) and "jitter" in oracle:
-                return oracle["jitter"]
-            if "oracle_jitter" in block:
-                return block["oracle_jitter"]
-    return None
+                found[pid] = oracle["jitter"]
+            elif "oracle_jitter" in block:
+                found[pid] = block["oracle_jitter"]
+    if len(found) == 1:
+        return next(iter(found.values()))
+    return found.get("gpy@" + GPy.__version__)
 
 
 def _golden_convention(fn):
@@ -323,7 +331,7 @@ def _linear_basis_reference(doc, Xnew):
     m = from_wire(zero_mean)
     X = np.asarray(doc["data"]["X"], float)
     Y = np.asarray(doc["data"]["Y"], float).ravel()
-    noise = float(m.Gaussian_noise.variance)
+    noise = float(np.asarray(m.Gaussian_noise.variance).ravel()[0])   # NumPy 2 refuses float() of a size-1 array
     powers, beta = node["basis"]["powers"], node["beta"]
     r = _lb_reference(m.kern.K(X), noise, Y, polynomial_basis(X, powers), beta["mode"],
                       polynomial_basis(Xnew, powers), m.kern.K(X, Xnew), m.kern.Kdiag(Xnew),
