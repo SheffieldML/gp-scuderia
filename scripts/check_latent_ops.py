@@ -67,7 +67,7 @@ d0 = json.loads(json.dumps(doc))
 d0["latent"]["variance"] = np.full_like(S, 1e-10).tolist()
 check("psi1 -> K(mu, Z) as S -> 0", np.allclose(A.psi(d0)["psi1"], k(mu, Z), atol=1e-6))
 
-sparse = {"schema_version": "0.1", "type": "models.gp_regression", "approximation": "dtcvar", "input_dim": mu.shape[1],
+sparse = {"schema_version": "0.1", "type": "models.sparse_gp_regression", "approximation": "dtcvar", "input_dim": mu.shape[1],
           "inducing_inputs": doc["inducing_inputs"], "kernel": doc["kernel"], "likelihood": doc["likelihood"],
           "data": {"X": mu.tolist(), "Y": doc["data"]["Y"]}}
 b0 = A.bound(d0)["bound_without_kl"]
@@ -98,10 +98,41 @@ check("bound and psi together -> refusal", "refused" in r)
 sys.path.insert(0, str(root / "scripts"))
 import benchmarks as B
 bad_psi = {"psi": {k_: (np.asarray(v_) * 1.001).tolist() for k_, v_ in p.items()}}
-dev = B.latent_deviation("psi", bad_psi, ref)
+dev, _ = B.latent_deviation("psi", bad_psi, ref)
 check("psi comparison flags a 0.1% error", all(dev[k_] > tol["psi"] for k_ in ("psi1", "psi2")))
-dev = B.latent_deviation("latent_bound", {"bound": {"bound_without_kl": b["bound_without_kl"] + 1e-2, "kl": b["kl"]}}, ref)
+dev, _ = B.latent_deviation("latent_bound", {"bound": {"bound_without_kl": b["bound_without_kl"] + 1e-2, "kl": b["kl"]}}, ref)
 check("bound comparison flags an error of 1e-2", dev["bound_without_kl"] > tol["bound_without_kl"] and dev["kl"] == 0)
+# A wrong shape must fail even where broadcasting would make the values agree.
+dev, why = B.latent_deviation("psi", {"psi": p}, ref)
+check("psi statistics of the right shape compare without a shape reason", why is None and all(dev[k_] <= tol["psi"] for k_ in dev))
+for label, k_, v_ in (("psi0 as n x 1", "psi0", np.reshape(ref["psi0"], (-1, 1))),
+                      ("psi0 as 1 x n", "psi0", np.reshape(ref["psi0"], (1, -1))),
+                      ("psi0 as one number", "psi0", ref["psi0"][0]),
+                      ("psi1 transposed", "psi1", np.transpose(ref["psi1"])),
+                      ("psi2 per point, not summed", "psi2", np.broadcast_to(ref["psi2"], (n, m, m)))):
+    dev, why = B.latent_deviation("psi", {"psi": {**p, k_: np.asarray(v_).tolist()}}, ref)
+    check("psi comparison refuses " + label, dev[k_] == float("inf") and why.startswith(k_ + " has shape"))
+
+# GPc's adapter converts GPc's n x 1 psi0 and nothing else (a stand-in for gpc, so no build is needed).
+import types
+from gp_scuderia import gpc_adapter
+native = {}
+interchange = types.SimpleNamespace(from_wire=lambda d: d, psi=lambda model: native)
+saved = {k_: sys.modules.get(k_) for k_ in ("gpc", "gpc.interchange")}
+sys.modules["gpc"] = types.SimpleNamespace(interchange=interchange)
+try:
+    native = {**p, "psi0": np.reshape(p["psi0"], (-1, 1))}
+    got = gpc_adapter.psi(doc)
+    check("gpc adapter returns psi0 as a vector", np.array_equal(got["psi0"], p["psi0"]) and B.latent_deviation("psi", {"psi": got}, ref)[1] is None)
+    for label, k_, v_ in (("1 x n psi0", "psi0", np.reshape(p["psi0"], (1, -1))), ("transposed psi1", "psi1", np.transpose(p["psi1"]))):
+        native = {**p, k_: v_}
+        check("gpc adapter leaves a %s to fail" % label, B.latent_deviation("psi", {"psi": gpc_adapter.psi(doc)}, ref)[1] is not None)
+finally:
+    for k_, v_ in saved.items():
+        if v_ is None:
+            sys.modules.pop(k_, None)
+        else:
+            sys.modules[k_] = v_
 # Latent gradient: analytic against central differences, and the log-space mistake is caught.
 g = A.gradient(doc); fd = A.gradient_fd(doc)
 gtol = {"atol": 1e-4, "rtol": 1e-3}

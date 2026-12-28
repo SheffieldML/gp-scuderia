@@ -1,11 +1,12 @@
 """GPc entry point for the comparison harness (needs the gpc Python package)."""
+import numpy as np
+
 from ._common import UnsupportedByFramework
 
 
 def _deep_reference(doc, Xnew):
     """A models.deep_gp document (CIP-0008): the bound is the ELBO, which GPc's objective reports negated."""
     from gpc import interchange as I
-    import numpy as np
     model = I.from_wire(doc)
     q = doc.get("x-query") or {}
     ref = doc.get("x-reference") or {}
@@ -60,4 +61,10 @@ def bound(doc):
 
 
 def psi(doc):
-    return _latent_op("psi", doc)
+    """psi0 (n), psi1 (n x m) and psi2 (m x m). GPc holds psi0 as an n x 1 matrix; the contract has a vector.
+    Only that layout is converted, so any other wrong shape reaches the comparison and fails there."""
+    out = dict(_latent_op("psi", doc))
+    psi0 = np.asarray(out["psi0"], float)
+    if psi0.shape == (len(doc["latent"]["mean"]), 1):
+        out["psi0"] = psi0[:, 0]
+    return out

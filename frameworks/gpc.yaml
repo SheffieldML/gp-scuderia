@@ -17,3 +17,4 @@ capabilities:
     - mean.linear_basis: {options: [beta.fixed, beta.gaussian_prior]}  # diag gaussian_prior via kern.bias+kern.linear rewrite (CIP-0016)
     - normalizer.center
     - normalizer.standardize
+operations: [bound, psi]     # CBayesGplvm: collapsed bound and psi statistics (CIP-0006)

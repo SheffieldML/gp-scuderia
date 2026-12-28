@@ -7,10 +7,12 @@
 computed by the oracle. `run` sends the cases a framework can run (capabilities from
 frameworks/<name>.yaml, features derived from the model as in compare.py) through the runner
 contract and compares with the references. A case outside the framework's capabilities is
-`skipped`. A benchmark may list `known: {framework: {case: reason}}` (a reason may instead be `{why: ..., fixed_by: feature}`,
-which stops applying once the oracle GPy reports that feature in x-reference.oracle_features); a mismatch recorded there is
+`skipped`. A benchmark may list `known: {framework: {case: reason}}`; a mismatch recorded there is
 `known` and does not fail the build, but a known case that starts to match is reported as an
-unexpected pass so the entry gets removed.
+unexpected pass so the entry gets removed. A refusal or an error is never `known`. A reason may instead be
+`{why: ..., fixed_by: feature}`, which stops applying once the oracle GPy reports that feature in
+x-reference.oracle_features, or `{why: ..., introduced_by: feature}`, which applies only once it does.
+A reason that starts with `intermittent:` depends on rounding, so a match is accepted too.
 """
 import argparse, copy, itertools, json, os, pathlib, platform, sys, time
 import numpy as np, yaml
@@ -136,7 +138,8 @@ def make_model(bench, case, index):
     Y = np.sin(X.sum(1, keepdims=True)) + 0.1 * rng.standard_normal((n, 1))
     if c.get("likelihood") == "bernoulli":
         Y = (Y + 0.3 * rng.standard_normal((n, 1)) > 0).astype(float)
-    doc = {"schema_version": "0.1", "type": "models.gp_regression", "input_dim": d, "output_dim": 1,
+    kind = "models.gp_regression" if c["approximation"] == "ftc" else "models.sparse_gp_regression"
+    doc = {"schema_version": "0.1", "type": kind, "input_dim": d, "output_dim": 1,
            "approximation": c["approximation"], "kernel": c["kernel"],
            "likelihood": {"type": "likelihoods.gaussian", "variance": c.get("noise", 0.1)},
            "data": {"X": X.tolist(), "Y": Y.tolist()}}
@@ -396,11 +399,52 @@ def latent_reference(bench, doc):
 
 
 def latent_deviation(kind, g, ref):
-    """{quantity: worst absolute deviation} between a framework's result and the reference."""
+    """({quantity: worst absolute deviation}, reason) between a framework's result and the reference.
+
+    Shapes must be equal: psi0 (n), psi1 (n x m), psi2 (m x m). NumPy would otherwise broadcast, for
+    example psi0 as n x 1 against n, and compare values that do not correspond. A different shape makes
+    the deviation infinite, and the reason says so. An adapter converts its framework's own layout."""
     if kind == "psi":
-        p = g["psi"]
-        return {k: float(np.max(np.abs(np.asarray(p[k], float) - np.asarray(ref[k], float)))) for k in ("psi0", "psi1", "psi2")}
-    return {k: abs(g["bound"][k] - ref[k]) for k in ("bound_without_kl", "kl") if k in ref}
+        dev, wrong = {}, []
+        for k in ("psi0", "psi1", "psi2"):
+            a, r = np.asarray(g["psi"][k], float), np.asarray(ref[k], float)
+            if a.shape != r.shape:
+                dev[k] = float("inf")
+                wrong.append("%s has shape %s, expected %s" % (k, a.shape, r.shape))
+            else:
+                dev[k] = float(np.max(np.abs(a - r)))
+        return dev, "; ".join(wrong) or None
+    return {k: abs(g["bound"][k] - ref[k]) for k in ("bound_without_kl", "kl") if k in ref}, None
+
+
+def known_reasons(benches, oracle_features):
+    """{(framework, benchmark__case): reason} for the `known` entries that apply to this oracle."""
+    known = {}
+    for b in benches:
+        for f, cases in (b.get("known") or {}).items():
+            for cid, why in cases.items():
+                if isinstance(why, dict):
+                    if why.get("fixed_by") in oracle_features:
+                        continue
+                    if "introduced_by" in why and why["introduced_by"] not in oracle_features:
+                        continue
+                    why = why["why"]
+                known[(f, "%s__%s" % (b["name"], cid))] = why
+    return known
+
+
+def apply_known(rec, reason):
+    """Settle a compared case's status and `ok`, given its `known` reason (None if it has none).
+
+    Only a mismatch can be known. A refusal or an error means nothing was compared, so it still fails."""
+    if reason and rec["status"] == "mismatch":
+        rec.update(status="known", reason=reason, ok=True)
+    elif reason and rec["status"] == "match" and reason.startswith("intermittent:"):
+        rec.update(reason="known intermittent difference, did not occur on this run", ok=True)
+    elif reason and rec["status"] == "match":
+        rec.update(ok=False, reason="known failure now matches; remove it from the benchmark")
+    else:
+        rec["ok"] = rec["status"] == "match"
 
 
 def generate(out, tier=None):
@@ -543,15 +587,7 @@ def run(fw, data, mode, json_out, tier="pr", profile=None):
         ref = _bench_ref(d, profile)
         oracle = ref.get("oracle") if isinstance(ref.get("oracle"), dict) else {}
         oracle_features |= set(ref.get("oracle_features", []) or oracle.get("features", []))
-    known = {}
-    for b in benchmarks():
-        for f, cases in (b.get("known") or {}).items():
-            for cid, why in cases.items():
-                if isinstance(why, dict):        # {why: ..., fixed_by: feature}: moot once the oracle has the feature
-                    if why.get("fixed_by") in oracle_features:
-                        continue
-                    why = why["why"]
-                known[(f, "%s__%s" % (b["name"], cid))] = why
+    known = known_reasons(benchmarks(), oracle_features)
     names = [n for n in names if docs[n].get("x-benchmark-kind") not in ("timing", "latent_timing")]
     def gradient_kind(n):
         return docs[n].get("x-benchmark-kind") == "gradient"
@@ -594,9 +630,11 @@ def run(fw, data, mode, json_out, tier="pr", profile=None):
                 if why_not:
                     rec["detail"] = why_not
             elif docs[n].get("x-benchmark-kind") in LATENT_KINDS:
-                dev = latent_deviation(docs[n]["x-benchmark-kind"], g, ref)
+                dev, why_not = latent_deviation(docs[n]["x-benchmark-kind"], g, ref)
                 tl = {k: tol.get(k, tol.get("psi")) for k in dev}
                 rec.update(deviation=dev, tolerance=tl, status="match" if all(dev[k] <= tl[k] for k in dev) else "mismatch")
+                if why_not:
+                    rec["detail"] = why_not
             elif gradient_kind(n):
                 worst, why_not = gradient_deviation(g["gradient"], ref["gradient"], tol["gradient"])
                 rec.update(deviation={"gradient": worst}, tolerance={"gradient": 1.0},
@@ -609,13 +647,7 @@ def run(fw, data, mode, json_out, tier="pr", profile=None):
                        "var": float(np.abs(np.array(g["var"]) - ref["var"]).max())}
                 rec.update(deviation=dev, tolerance={k: tol[k] for k in dev},
                            status="match" if all(dev[k] <= tol[k] for k in dev) else "mismatch")
-            k = known.get((fw, n))
-            if k and rec["status"] != "match":
-                rec.update(status="known", reason=k, ok=True)
-            elif k:
-                rec.update(ok=False, reason="known failure now matches; remove it from the benchmark")
-            else:
-                rec["ok"] = rec["status"] == "match"
+            apply_known(rec, known.get((fw, n)))
         bad += not rec["ok"]
         results.append(rec)
         dev = rec.get("deviation")
