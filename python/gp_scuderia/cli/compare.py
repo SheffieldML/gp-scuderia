@@ -19,7 +19,8 @@ on it too. Latent-variable goldens (examples/latent) are checked on `bound` and 
 for frameworks that do not declare those operations (CIP-0011).
 
 `--against <profile>` selects a structured x-reference.<profile> block (CIP-000E). When
-omitted, each golden is resolved through references/default.yaml.
+omitted, each golden is resolved through references/default.yaml. A profile that references/ does not
+declare is an error; a declared one, retired or not, skips the goldens that hold no record for it.
 """
 import argparse, json, pathlib, platform, sys, tempfile, time, traceback
 import numpy as np
@@ -124,6 +125,8 @@ def main():
     paths = [p for d in ("examples", "examples/latent", "examples/vi", "examples/deep")
              for p in sorted((root / d).glob("*.yaml"))]
     profiles, _ = load_profiles(root)
+    if a.against and a.against not in profiles:     # otherwise every golden is skipped, which exits 0
+        raise SystemExit("unknown profile %s (choose from %s)" % (a.against, ", ".join(sorted(profiles))))
     expected_refusals = set()
     results, unexpected = [], 0
     selected, plan = {}, {}
@@ -148,7 +151,7 @@ def main():
         doc, profile_id, ref, e = selected[p]
         if e is not None:
             # --against a profile the golden does not carry: skip, not a harness failure.
-            if a.against and ("no x-reference entry for profile" in str(e) or "undeclared" in str(e)):
+            if a.against and "no x-reference entry for profile" in str(e):
                 why = elsewhere(doc, a.against)
                 rec = {"golden": name, "expected": "skipped", "status": "skipped", "other_profile": True,
                        "reason": why, "ok": True, "seconds": 0.0, "reference_profile": a.against}
