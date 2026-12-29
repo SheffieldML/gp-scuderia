@@ -1,0 +1,37 @@
+# Changelog
+
+A release fixes the numbers a framework is compared with, because the goldens, reference profiles and tolerances ship in the package. Each entry lists added or changed goldens, changes of profile status, and changes of tolerance. A patch release changes none of these (CIP-0011).
+
+## 0.1.0
+
+First release. The wire format is at `schema_version` `0.1`.
+
+### Package
+
+- Installs the `gp-scuderia` command, with `compare`, `benchmarks`, `validate` and `pins`. Frameworks are never dependencies.
+- Covers frameworks with a Python runner: GPy, GPc, GPflow, GPflux, GPJax, GPyTorch and mlai. The Octave, R and Julia runners need a checkout, as does regenerating references.
+- `compare` checks log likelihoods and predictions, and gradients, the Bayesian GP-LVM bound and psi statistics where the framework declares them.
+
+### Reference profiles
+
+| Profile | Status | Goldens |
+|---|---|---|
+| `gpy@1.16.0` (default) | active | 12 |
+| `gpy@1.13.2` | previous | 11 |
+| `gpflow@2.11.2` | active | 2 |
+| `independent@linear_basis` | active | 7 |
+| `independent@quadrature` | active | 1 |
+| `independent@deep_frozen_eps` | active | 1 |
+
+There are 23 goldens with stored references. Some have more than one.
+
+### For users of an earlier commit
+
+- The `gpy@1.16.0` numbers were regenerated with that profile's own jitters. They had been made with the 1.13.2 ones. The changes are all within the tolerances.
+- Sparse benchmarks are generated as `models.sparse_gp_regression`, not `models.gp_regression`.
+- A NaN or infinite result always fails, including in a benchmark listed under `known`.
+
+### Known limits
+
+- The size of a finite `known` difference is not checked.
+- Timing measures one installation at a time. Paired timing of two versions and gradient timing are not included yet (CIP-0011 steps 4 and 5).
