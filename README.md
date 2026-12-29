@@ -80,10 +80,10 @@ python scripts/benchmarks.py run gpflow --data bench-data
 
 ## Using it from another project
 
-`gp-scuderia` installs as a Python package that includes the goldens, reference profiles and benchmark definitions, so pinning a version pins the numbers you are compared with. It never installs a framework: install the one under test beside it. Releases will be tagged `vX.Y.Z`; until the first tag, install from a commit.
+`gp-scuderia` installs as a Python package that includes the goldens, reference profiles and benchmark definitions, so pinning a version pins the numbers you are compared with. It never installs a framework: install the one under test beside it. Releases are tagged `vX.Y.Z`, and [`CHANGELOG.md`](CHANGELOG.md) lists what each one changes.
 
 ```bash
-pip install "gp-scuderia @ git+https://github.com/SheffieldML/gp-scuderia@<commit>"
+pip install "gp-scuderia @ git+https://github.com/SheffieldML/gp-scuderia@v0.1.0"
 
 gp-scuderia compare gpy --against gpy@1.16.0   # likelihoods, predictions, gradients, GPLVM bound and psi
 gp-scuderia pins gpy@1.16.0                    # the install file that reference was made with
