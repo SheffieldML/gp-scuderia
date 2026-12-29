@@ -2,7 +2,11 @@
 
 A release fixes the numbers a framework is compared with, because the goldens, reference profiles and tolerances ship in the package. Each entry lists added or changed goldens, changes of profile status, and changes of tolerance. A patch release changes none of these (CIP-0011).
 
-## 0.1.0
+## 0.2.0 (unreleased)
+
+No changes to goldens, profile statuses or tolerances yet.
+
+## 0.1.0 (2026-12-29)
 
 First release. The wire format is at `schema_version` `0.1`.
 
