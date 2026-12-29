@@ -26,6 +26,7 @@ a pass. CIP-0012, step 1.
 
 - [x] `--against` with a profile that `references/` does not declare exits non-zero before any framework runs, and lists the declared profiles
 - [x] A declared profile that some goldens lack still skips those goldens, with the same message and exit code as now
+- [x] A run that compares no golden at all exits non-zero, and says so
 - [x] `scripts/check_compare.py` covers both, and the new test fails before the fix
 
 ## Implementation Notes
@@ -50,5 +51,7 @@ tests failed before the fix. A retired profile is accepted, because it is declar
 records. `compare gpy` gives the same counts as before under GPy 1.13.2 and 1.16.0, each against its own profile,
 and under 1.16.0 with no `--against`.
 
-Not changed: a declared profile that none of the compared goldens holds, such as `independent@quadrature`, still
-compares nothing and exits 0. The summary says so.
+A second case had the same effect: a declared profile that none of the compared goldens holds, such as
+`independent@quadrature`, compared nothing and exited 0. `compare` now prints `FAIL nothing was compared` and exits 1
+when no golden was compared, whether they were skipped or refused. It still writes the report. With no `--against`,
+every declared framework supports at least one golden, so no default run is affected.

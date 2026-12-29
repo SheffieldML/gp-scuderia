@@ -21,6 +21,7 @@ for frameworks that do not declare those operations (CIP-0011).
 `--against <profile>` selects a structured x-reference.<profile> block (CIP-000E). When
 omitted, each golden is resolved through references/default.yaml. A profile that references/ does not
 declare is an error; a declared one, retired or not, skips the goldens that hold no record for it.
+A run that compares no golden at all fails, whether they were skipped or refused.
 """
 import argparse, json, pathlib, platform, sys, tempfile, time, traceback
 import numpy as np
@@ -218,13 +219,16 @@ def main():
                                                  "; gradient " + rec["gradient"][:60] if "gradient" in rec else ""))
               if dev else rec.get("reason", "")[:90]))
     print("\n" + summary(results, a.against))
+    compared = any(r["status"] in ("match", "mismatch") for r in results)
+    if not compared:
+        print("FAIL nothing was compared")
     doc = {"framework": fw, "mode": a.mode, "python": platform.python_version(),
            "platform": platform.platform(), "versions": {**versions(rn), **extra},
            "against": a.against, "expected_refusals": sorted(expected_refusals), "results": results}
     if a.json:
         pathlib.Path(a.json).parent.mkdir(parents=True, exist_ok=True)
         pathlib.Path(a.json).write_text(json.dumps(doc, indent=2) + "\n")
-    sys.exit(1 if unexpected else 0)
+    sys.exit(1 if unexpected or not compared else 0)
 
 
 if __name__ == "__main__":

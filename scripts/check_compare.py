@@ -125,4 +125,12 @@ compare.load_profiles = retired
 code, res, _ = run(against="gpy@1.13.2")
 compare.load_profiles = declared
 check(code == 0 and res["ftc_rbf_white"]["status"] == "match", "a retired profile is accepted")
+# A run that compares nothing must not look like a pass either, whether the goldens are skipped or refused.
+code, res, seen = run(against="independent@quadrature")
+check(code == 1 and not seen and res and all(r["status"] == "skipped" for r in res.values()),
+      "a declared profile that no compared golden holds fails, and the report is written")
+check("nothing was compared" in run.printed, "the output says that nothing was compared")
+code, res, _ = run(framework="gpy", against="independent@deep_frozen_eps")
+check(code == 1 and res["deep_two_layer"]["status"] == "refused" and res["deep_two_layer"]["ok"],
+      "a run whose only golden is refused, as expected, compares nothing and fails")
 sys.exit(1 if bad else 0)
