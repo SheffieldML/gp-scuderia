@@ -96,6 +96,8 @@ base/bin/gp-scuderia    benchmarks generate --out data --tier pr   # needs GPy, 
 subject/bin/gp-scuderia benchmarks run gpy --data data
 ```
 
+To compare their speed on the same data, use `pair` (after `v0.1.0`), described in [`docs/benchmarks.md`](docs/benchmarks.md#comparing-the-speed-of-two-versions).
+
 The installed package covers frameworks with a Python runner. Octave, R and Julia runners need a checkout, as does regenerating references.
 
 ## Status

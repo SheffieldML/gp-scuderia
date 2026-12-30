@@ -14,8 +14,11 @@ for i = 1:numel(files)
   try
     doc = gpscuderiaRead(golden);
     if isfield(f, 'operations') && any(strcmp(f.operations, 'gradient'))
-      evalc('m = gpscuderiaToModel(doc);');
-      res.(name) = struct('gradient', gpscuderiaGradient(m, doc));
+      t0 = tic; evalc('m = gpscuderiaToModel(doc);'); g = gpscuderiaGradient(m, doc); cold = toc(t0);
+      res.(name) = struct('gradient', g);
+      if isfield(f, 'timing') && ~isempty(f.timing)
+        res.(name).timing = timeEval(@() gpscuderiaGradientQuiet(doc), f.timing, cold);
+      end
       continue
     end
     t0 = tic; evalc('m = gpscuderiaToModel(doc);'); g = gpscuderiaReference(m, gpscuderiaQueryXnew(doc)); cold = toc(t0);

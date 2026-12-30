@@ -136,6 +136,8 @@ def make_model(bench, case, index):
         X = np.repeat(base, 2, axis=0)[:n]
     else:
         X = rng.uniform(-3, 3, size=(n, d))
+    if c.get("outputs"):        # the last column is the output index of a coregionalized model
+        X[:, -1] = np.arange(n) % c["outputs"]
     Y = np.sin(X.sum(1, keepdims=True)) + 0.1 * rng.standard_normal((n, 1))
     if c.get("likelihood") == "bernoulli":
         Y = (Y + 0.3 * rng.standard_normal((n, 1)) > 0).astype(float)
@@ -155,8 +157,10 @@ def make_model(bench, case, index):
         return doc, Xnew
     if c.get("inducing"):
         doc["inducing_inputs"] = X[rng.choice(n, c["inducing"], replace=False)].tolist()
-    Xnew = rng.uniform(-3, 3, size=(5, d)).tolist()
-    return doc, Xnew
+    Xnew = rng.uniform(-3, 3, size=(5, d))
+    if c.get("outputs"):
+        Xnew[:, -1] = np.arange(5) % c["outputs"]
+    return doc, Xnew.tolist()
 
 
 COND_MAX_N = 4000
@@ -489,6 +493,8 @@ def generate(out, tier=None):
                 doc["x-descriptors"] = latent_descriptors(doc, {"benchmark": bench["name"], "case": case["id"],
                                                                 "seed": [bench["seed"], i]})
                 doc["x-benchmark-kind"] = bench["kind"]
+                if "tiers" in case:
+                    doc["x-tiers"] = case["tiers"]
                 doc["x-reference"] = latent_reference(bench, doc)
                 p = out / ("%s__%s.yaml" % (bench["name"], case["id"]))
                 dump(doc, p); to_json_twin(p)
@@ -523,60 +529,94 @@ def hardware():
             "logical_cpus": os.cpu_count(), "numpy_blas": blas, "dtype": "float64"}
 
 
+TIMED = ("timing", "latent_timing")
+DEFAULT_OPS = ["log_likelihood", "predict"]
+
+
+class TimingCases:
+    """The timing cases of a tier for one framework, shared by `benchmarks time` and `pair` (CIP-0011)."""
+
+    def __init__(self, fw, data, tier):
+        self.framework = F.load_frameworks()[fw]
+        self.runner = self.framework["runners"][0]
+        self.data = pathlib.Path(data).resolve()
+        self.specs = {b["name"]: b for b in benchmarks() if b.get("kind") in TIMED}
+        docs = {p.stem: load(p) for p in sorted(self.data.glob("*.yaml"))}
+        self.docs = {n: d for n, d in docs.items() if d.get("x-benchmark-kind") in TIMED
+                     and (tier == "scheduled" or tier in d.get("x-tiers", ["scheduled"]))}
+
+    def why_not(self, n):
+        why = F.missing(self.framework["_caps"], self.docs[n])
+        kind = self.docs[n]["x-benchmark-kind"]
+        if not why and kind in LATENT_KINDS:
+            why = latent_gate(self.framework, kind)
+        return why
+
+    def tasks(self, n, repeats=None):
+        """{operation: task}. The first is the evaluation every framework is timed on: `evaluate` (log likelihood
+        and prediction) or `bound`. `gradient` is timed as a task of its own, if the benchmark lists it and the
+        framework declares it, so its cold call and warm-up are its own too."""
+        spec = self.specs[n.split("__")[0]]
+        latent = self.docs[n]["x-benchmark-kind"] == "latent_timing"
+        timing = dict(spec["timing"], **({"repeats": repeats} if repeats else {}))
+        task = {"name": n, "golden": str(self.data / (n + ".json")), "timing": timing}
+        out = {"bound": dict(task, operations=["bound"])} if latent else {"evaluate": task}
+        if "gradient" in spec.get("operations", []) and "gradient" in self.framework.get("operations", []):
+            out["gradient"] = dict(task, name=n + "__gradient", operations=["gradient"])
+        return out
+
+    def record(self, n):
+        d = self.docs[n]; bname, cid = n.split("__")
+        latent = d["x-benchmark-kind"] == "latent_timing"
+        return {"benchmark": bname, "case": cid, "name": n, "n": d["x-descriptors"]["n"],
+                "input_dim": d["latent"]["dim"] if latent else d["input_dim"], "approximation": d["approximation"],
+                "inducing": len(d["inducing_inputs"]) if "inducing_inputs" in d else None}
+
+
+def main_value(g):
+    """(name, value) of the scalar a timed evaluation is checked on."""
+    return ("bound_without_kl", g["bound"]["bound_without_kl"]) if "bound" in g else ("log_likelihood", g["log_likelihood"])
+
+
 def timing(fw, data, tier, threads, json_out):
     """Time every timing case the framework can run. Never fails the build on speed; a case that
     errors is recorded as an error, and the exit code is 0 unless the runner could not start."""
-    framework = F.load_frameworks()[fw]
-    rn = framework["runners"][0]
-    data = pathlib.Path(data).resolve()
-    TIMED = ("timing", "latent_timing")
-    specs = {b["name"]: b for b in benchmarks() if b.get("kind") in TIMED}
-    docs = {p.stem: load(p) for p in sorted(data.glob("*.yaml"))}
-    names = [n for n, d in docs.items() if d.get("x-benchmark-kind") in TIMED and tier in d.get("x-tiers", ["scheduled"])
-             or (d.get("x-benchmark-kind") in TIMED and tier == "scheduled")]
-
-    def why_not(n):
-        why = F.missing(framework["_caps"], docs[n])
-        kind = docs[n]["x-benchmark-kind"]
-        if not why and kind in LATENT_KINDS:
-            why = latent_gate(framework, kind)
-        return why
-    runnable = [n for n in names if not why_not(n)]
-    extra, t0 = {}, time.time()
-    tasks = [dict({"name": n, "golden": str(data / (n + ".json")), "timing": specs[n.split("__")[0]]["timing"]},
-                  **({"operations": ["bound"]} if docs[n]["x-benchmark-kind"] == "latent_timing" else {})) for n in runnable]
-    raw = launch(fw, rn, tasks, extra, threads=1 if threads == "1" else None) if tasks else {}
+    cases = TimingCases(fw, data, tier); rn = cases.runner
+    extra, runtime, t0 = {}, {}, time.time()
+    tasks = {n: cases.tasks(n) for n in cases.docs if not cases.why_not(n)}
+    batch = [t for ops in tasks.values() for t in ops.values()]
+    raw = launch(fw, rn, batch, extra, threads=1 if threads == "1" else None, runtime=runtime) if batch else {}
     results = []
-    for n in names:
-        d = docs[n]; ref = _bench_ref(d); bname, cid = n.split("__")
-        latent = d["x-benchmark-kind"] == "latent_timing"
-        rec = {"benchmark": bname, "case": cid, "name": n, "n": d["x-descriptors"]["n"],
-               "input_dim": d["latent"]["dim"] if latent else d["input_dim"], "approximation": d["approximation"],
-               "inducing": len(d["inducing_inputs"]) if "inducing_inputs" in d else None}
-        why = why_not(n)
+    for n, d in cases.docs.items():
+        rec = cases.record(n)
+        why = cases.why_not(n)
         if why:
             rec.update(status="skipped", reason=str(why))
         else:
-            g = raw[n]
+            first, *rest = tasks[n]
+            g = raw[tasks[n][first]["name"]]
             if "refused" in g:
                 rec.update(status="refused", reason=g["refused"])
             elif "error" in g:
                 rec.update(status="error", reason=g["error"][:200])
             else:
-                tol = ref["tolerance"]
-                if latent:
-                    dev = float(abs(g["bound"]["bound_without_kl"] - ref["bound_without_kl"]))
-                    sane_tol = tol["bound_without_kl"]
-                else:
-                    dev = float(abs(g["log_likelihood"] - ref["log_likelihood"]))
-                    sane_tol = tol["log_likelihood"]
-                rec.update(status="timed", **g["timing"], ll_deviation=dev, sane=dev <= sane_tol)
+                ref = _bench_ref(d)
+                key, value = main_value(g)
+                dev = float(abs(value - ref[key]))
+                rec.update(status="timed", **g["timing"], ll_deviation=dev, sane=dev <= ref["tolerance"][key])
+                rec["timing_by_operation"] = {first: g["timing"]}
+                for op in rest:
+                    o = raw[tasks[n][op]["name"]]
+                    rec["timing_by_operation"][op] = o.get("timing") or {
+                        "reason": (o.get("refused") or o.get("error") or "the runner does not time this operation")[:200]}
         results.append(rec)
-        print("%-32s %-8s %s" % (n, rec["status"], ("median %.4gs cold %.4gs%s" % (
-              rec["seconds_median"], rec["seconds_cold"], "" if rec["sane"] else "  LL DISAGREES"))
+        print("%-34s %-8s %s" % (n, rec["status"], ("median %.4gs cold %.4gs%s%s" % (
+              rec["seconds_median"], rec["seconds_cold"],
+              "".join("  %s %.4gs" % (op, t["seconds_median"]) for op, t in list(rec["timing_by_operation"].items())[1:]
+                      if "seconds_median" in t), "" if rec["sane"] else "  LL DISAGREES"))
               if rec["status"] == "timed" else rec.get("reason", "")[:70]))
     doc = {"timing_run": True, "benchmark_framework": fw, "tier": tier, "threads": threads,
-           "thread_env": THREAD_VARS if threads == "1" else None, "hardware": hardware(),
+           "thread_env": THREAD_VARS if threads == "1" else None, "hardware": hardware(), "runner_blas": runtime.get("blas"),
            "python": platform.python_version(), "versions": {**versions(rn), **extra},
            "seconds": round(time.time() - t0, 2), "results": results}
     if json_out:

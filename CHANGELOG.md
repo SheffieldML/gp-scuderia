@@ -8,6 +8,9 @@ No change to goldens, reference profiles or tolerances.
 
 - `compare --against` with a profile that is not declared is an error, and lists the declared ones. It used to skip every golden and exit 0.
 - `compare` exits 1 when it compares no golden, whether they were skipped or refused. A run that exited 0 in this way now fails.
+- `pair` compares the speed of a framework in two environments. It alternates between them, reports the ratio with an interval, and checks that both compute the same numbers. `--fail-over` makes it a gate.
+- `benchmarks time` also times the gradient in `timing_exact`, `timing_sparse` and `gplvm_timing`, for frameworks that declare it. Results gain `timing_by_operation` and the BLAS of the runner's own process.
+- `gplvm_timing` has a `pr` tier, and `timing_coregionalized` is new.
 
 ## 0.1.0 (2026-12-29)
 

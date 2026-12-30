@@ -1,0 +1,27 @@
+name: timing_coregionalized
+kind: timing
+description: >
+  Wall-clock cost of an exact Gaussian process over three outputs with an intrinsic coregionalization
+  kernel (rbf times coregionalize), as the total number of points n grows. Answers: what does the output
+  covariance add to the dense path? The last input column is the output index. The gradient contract does
+  not cover coregionalize kernels, so only the evaluation is timed.
+  The accuracy tolerance is a sanity check only; timing never gates the build.
+seed: 15
+base:
+  n: 200
+  input_dim: 2
+  outputs: 3
+  noise: 0.1
+  approximation: ftc
+  kernel:
+    type: kern.prod
+    parts:
+      - {type: kern.rbf, variance: 1.0, lengthscale: 1.0, ARD: false, active_dims: [0]}
+      - {type: kern.coregionalize, output_dim: 3, W: [[0.7], [0.3], [-0.5]], kappa: [0.2, 0.4, 0.3], active_dims: [1]}
+grid:
+  n: [200, 400, 800, 1600, 3200]
+tiers:
+  pr: {n: [200, 800]}
+timing: {repeats: 5, warmup: 1}
+operations: [log_likelihood, predict]
+tolerance: {log_likelihood: 1.0, mean: 1.0e-2, var: 1.0e-2}

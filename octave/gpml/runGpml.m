@@ -19,11 +19,13 @@ for i = 1:numel(files)
     if isfield(doc, 'inducing_inputs'), doc.inducing_inputs = reshape(doc.inducing_inputs, size(doc.inducing_inputs, 1), []); end
     t0 = tic; if isfield(f, 'operations') && any(strcmp(f.operations, 'gradient'))
       evalc('r = gpmlReference(doc, ''gradient'');'); cold = toc(t0);
+      timed = @() gpmlEvalQuiet(doc, 'gradient');
     else
       evalc('r = gpmlReference(doc);'); cold = toc(t0);
+      timed = @() gpmlEvalQuiet(doc);
     end
     if isfield(f, 'timing') && ~isempty(f.timing)
-      r.timing = timeEval(@() gpmlEvalQuiet(doc), f.timing, cold);
+      r.timing = timeEval(timed, f.timing, cold);
     end
     res.(name) = r;
   catch err
