@@ -18,8 +18,10 @@ def check(ok, label):
     bad += not ok
 
 
-def run(corrupt=None, refuse_gradient=False, framework="gpy"):
-    """(exit code, {golden: record}) from compare.py with the stand-in runner."""
+def run(corrupt=None, refuse_gradient=False, framework="gpy", against=PROFILE):
+    """(exit code, {golden: record}, profiles seen) from compare.py with the stand-in runner.
+
+    The records are empty if compare.py stopped without writing a report."""
     seen = []
 
     def launch(fw, runner, tasks, extra, threads=None):
@@ -30,7 +32,7 @@ def run(corrupt=None, refuse_gradient=False, framework="gpy"):
             if doc["type"] == "models.deep_gp":      # no GPy adapter path; compare.py expects a refusal
                 out[t["name"]] = {"refused": "stand-in has no deep GP"}
                 continue
-            r = doc["x-reference"][PROFILE]
+            r = doc["x-reference"][against]
             op = (t.get("operations") or ["value"])[0]
             if op == "gradient":
                 g = {k: (list(v) if isinstance(v, list) else v) for k, v in r["gradient"].items()}
@@ -57,7 +59,7 @@ def run(corrupt=None, refuse_gradient=False, framework="gpy"):
     real, argv = compare.launch, sys.argv
     with tempfile.TemporaryDirectory() as d:
         path = pathlib.Path(d) / "r.json"
-        compare.launch, sys.argv = launch, ["compare.py", framework, "--against", PROFILE, "--json", str(path)]
+        compare.launch, sys.argv = launch, ["compare.py", framework, "--against", against, "--json", str(path)]
         try:
             with contextlib.redirect_stdout(io.StringIO()) as printed:
                 compare.main()
@@ -67,7 +69,7 @@ def run(corrupt=None, refuse_gradient=False, framework="gpy"):
         finally:
             compare.launch, sys.argv = real, argv
         run.printed = printed.getvalue()
-        results = {r["golden"]: r for r in json.loads(path.read_text())["results"]}
+        results = {r["golden"]: r for r in json.loads(path.read_text())["results"]} if path.exists() else {}
     return code, results, seen
 
 
@@ -106,4 +108,29 @@ check(res["ftc_linear_fixed"]["reason"] == "not compared: reference is independe
       "a skipped golden names the profile that holds its reference")
 check("11 compared (0 mismatched), 1 refused, 0 errors, 10 not compared" in run.printed
       and "omit --against" in run.printed, "the summary counts goldens not compared")
+# A mistyped profile must not look like a pass: every golden would be skipped, with exit code 0.
+code, res, seen = run(against="gpy@1.61.0")
+check(code not in (0, None) and not res and not seen, "an undeclared --against profile fails before any framework runs")
+check("gpy@1.61.0" in str(code) and PROFILE in str(code), "the error names the undeclared profile and lists the declared ones")
+# A declared profile that some goldens lack still skips them.
+code, res, _ = run(against="gpy@1.13.2")
+check(code == 0 and res["bgplvm_rbf_ard"]["status"] == "skipped" and res["ftc_rbf_white"]["status"] == "match",
+      "a declared profile still skips the goldens that lack it")
+# A retired profile is still declared, and goldens may still hold its records.
+declared = compare.load_profiles
+def retired(*args):
+    profiles, default = declared(*args)
+    return {**profiles, "gpy@1.13.2": {**profiles["gpy@1.13.2"], "status": "retired"}}, default
+compare.load_profiles = retired
+code, res, _ = run(against="gpy@1.13.2")
+compare.load_profiles = declared
+check(code == 0 and res["ftc_rbf_white"]["status"] == "match", "a retired profile is accepted")
+# A run that compares nothing must not look like a pass either, whether the goldens are skipped or refused.
+code, res, seen = run(against="independent@quadrature")
+check(code == 1 and not seen and res and all(r["status"] == "skipped" for r in res.values()),
+      "a declared profile that no compared golden holds fails, and the report is written")
+check("nothing was compared" in run.printed, "the output says that nothing was compared")
+code, res, _ = run(framework="gpy", against="independent@deep_frozen_eps")
+check(code == 1 and res["deep_two_layer"]["status"] == "refused" and res["deep_two_layer"]["ok"],
+      "a run whose only golden is refused, as expected, compares nothing and fails")
 sys.exit(1 if bad else 0)

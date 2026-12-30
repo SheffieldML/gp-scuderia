@@ -2,9 +2,12 @@
 
 A release fixes the numbers a framework is compared with, because the goldens, reference profiles and tolerances ship in the package. Each entry lists added or changed goldens, changes of profile status, and changes of tolerance. A patch release changes none of these (CIP-0011).
 
-## 0.2.0 (unreleased)
+## Unreleased
 
-No changes to goldens, profile statuses or tolerances yet.
+No change to goldens, reference profiles or tolerances.
+
+- `compare --against` with a profile that is not declared is an error, and lists the declared ones. It used to skip every golden and exit 0.
+- `compare` exits 1 when it compares no golden, whether they were skipped or refused. A run that exited 0 in this way now fails.
 
 ## 0.1.0 (2026-12-29)
 
