@@ -265,7 +265,7 @@ None yet in `gp-scuderia`. Cross-repository: feeds `GPy` `REQ-0001` (GPy1 script
 - [x] `compare.py --against <profile>` and `benchmarks.py --profile` support
 - [x] Migrate 23 goldens to `x-query` + structured `x-reference` records and update CI workflow
 - [x] Update `README.md` / `docs/overview.md`
-- [ ] Coordinate `GPy` `CIP-0010` Workstream C amendment (after `gpy@1.16.0` goldens exist)
+- [x] Coordinate `GPy` `CIP-0010` Workstream C amendment (after `gpy@1.16.0` goldens exist)
 - [x] Populate `gpy@1.16.0` reference numbers once GPy 1.16.0 is released and pinned
 
 ## Open Questions

@@ -17,4 +17,5 @@ grid:
 tiers:
   pr: {n: [100, 400, 1600], input_dim: [2]}
 timing: {repeats: 5, warmup: 1}
-tolerance: {log_likelihood: 1.0, mean: 1.0e-2, var: 1.0e-2}
+operations: [log_likelihood, predict, gradient]
+tolerance: {log_likelihood: 1.0, mean: 1.0e-2, var: 1.0e-2, gradient: {rtol: 1.0e-2, atol: 1.0e-2}}

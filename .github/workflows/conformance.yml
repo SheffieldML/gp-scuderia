@@ -26,6 +26,7 @@ jobs:
       - run: python scripts/record_check.py results/descriptors.json descriptors "Task descriptors match hand-computed values" -- python scripts/check_descriptors.py
       - run: python scripts/record_check.py results/sparse_checks.json sparse-checks "Sparse property checks can fail - broken DTCVar is caught" -- python scripts/check_sparse_properties.py
       - run: python scripts/record_check.py results/timing_checks.json timing-checks "Timing machinery - grid and tier expansion, in-runner statistics, schemas" -- python scripts/check_timing.py
+      - run: python scripts/record_check.py results/pair_checks.json pair-checks "Paired timing - alternation, drift, verdicts and exit codes, disagreement fails" -- python scripts/check_pair.py
       - run: python scripts/record_check.py results/tier_checks.json tier-admission "Benchmark tiers - deep admission rule, tier membership, golden and model gaps" -- python scripts/check_tiers.py
       - run: python scripts/record_check.py results/gradient_checks.json gradient-checks "Gradient machinery - oracle against finite differences, wrong chain rule rejected, contract v1 and v2 schemas" -- python scripts/check_gradient.py
       - run: python scripts/record_check.py results/latent_ops.json latent-ops "Latent-variable operations - contract v3 schemas, psi statistics against Monte Carlo, bound collapses to dtcvar" -- python scripts/check_latent_ops.py
@@ -63,6 +64,7 @@ jobs:
           installed/bin/gp-scuderia benchmarks generate --out bench --tier pr
           installed/bin/gp-scuderia benchmarks run gpy --data bench
           installed/bin/gp-scuderia benchmarks time gpy --data bench --tier pr --json time.json
+          installed/bin/gp-scuderia pair gpy --base installed/bin/python --subject installed/bin/python --data bench --rounds 1 --json pair.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: results-package, path: results}

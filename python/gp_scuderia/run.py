@@ -44,6 +44,24 @@ def _time(func, doc, Xnew, spec, cold):
     return {"seconds_cold": cold, "seconds_median": float(med), "seconds_iqr": float(q3 - q1), "repeats": len(ts)}
 
 
+def blas():
+    """The BLAS this process uses. threadpoolctl reports the loaded libraries when it is installed; NumPy
+    otherwise reports what it was built with. Call it after the framework is imported (CIP-0011)."""
+    out = {"numpy": None, "loaded": None}
+    try:
+        info = np.show_config(mode="dicts")["Build Dependencies"]["blas"]
+        out["numpy"] = "%s %s" % (info.get("name"), info.get("version"))
+    except Exception:
+        pass
+    try:
+        from threadpoolctl import threadpool_info
+        out["loaded"] = sorted("%s %s (%s threads)" % (i.get("internal_api"), i.get("version"), i.get("num_threads"))
+                               for i in threadpool_info())
+    except ImportError:
+        pass
+    return out
+
+
 def _tolist(v):
     return v.tolist() if hasattr(v, "tolist") else v
 
@@ -61,9 +79,13 @@ def run_tasks(func, tasks, grad=None, bound=None, psi=None):
             if ops == ["gradient"]:
                 if grad is None:
                     raise UnsupportedByFramework("this adapter provides no gradient")
+                t0 = time.perf_counter()
                 g = grad(doc)
+                _cold = time.perf_counter() - t0
                 results[t["name"]] = {"gradient": {k: (np.asarray(v, float).tolist() if np.ndim(v) else float(v))
                                                    for k, v in g.items()}}
+                if t.get("timing"):
+                    results[t["name"]]["timing"] = _time(lambda d, _x: grad(d), doc, None, t["timing"], cold=_cold)
                 continue
             if ops in (["bound"], ["psi"]):
                 fn = {"bound": bound, "psi": psi}[ops[0]]
@@ -106,7 +128,7 @@ def main(argv=None):
     func, grad = getattr(mod, name), getattr(mod, "gradient", None)
     bound, psi = getattr(mod, "bound", None), getattr(mod, "psi", None)
     task = json.loads(pathlib.Path(a.task).read_text())
-    out = {"schema": "gp-scuderia-result/3", "runtime": {"python": platform.python_version()},
+    out = {"schema": "gp-scuderia-result/3", "runtime": {"python": platform.python_version(), "blas": blas()},
            "results": run_tasks(func, task["tasks"], grad, bound, psi)}
     pathlib.Path(a.out).write_text(json.dumps(out))
 

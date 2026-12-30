@@ -36,7 +36,7 @@
           },
           "timing": {
             "type": "object",
-            "description": "Optional. Time the evaluation (build model from the golden, log likelihood and prediction): one cold call, then warmup untimed calls, then repeats timed calls. The result then carries timing.",
+            "description": "Optional. Time the operation the task asks for, by default building the model from the golden, its log likelihood and prediction: one cold call, then warmup untimed calls, then repeats timed calls. The result then carries timing.",
             "required": [
               "repeats"
             ],

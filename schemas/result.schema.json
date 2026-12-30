@@ -49,28 +49,7 @@
                 "type": "array"
               },
               "timing": {
-                "type": "object",
-                "required": [
-                  "seconds_cold",
-                  "seconds_median",
-                  "seconds_iqr",
-                  "repeats"
-                ],
-                "description": "Present when the task asked for timing; wall-clock seconds.",
-                "properties": {
-                  "seconds_cold": {
-                    "type": "number"
-                  },
-                  "seconds_median": {
-                    "type": "number"
-                  },
-                  "seconds_iqr": {
-                    "type": "number"
-                  },
-                  "repeats": {
-                    "type": "integer"
-                  }
-                }
+                "$ref": "#/$defs/timing"
               },
               "gradient": {
                 "type": "object",
@@ -145,6 +124,9 @@
                     }
                   ]
                 }
+              },
+              "timing": {
+                "$ref": "#/$defs/timing"
               }
             }
           },
@@ -189,6 +171,9 @@
                     "type": "number"
                   }
                 }
+              },
+              "timing": {
+                "$ref": "#/$defs/timing"
               }
             }
           },
@@ -236,6 +221,9 @@
                     "type": "array"
                   }
                 }
+              },
+              "timing": {
+                "$ref": "#/$defs/timing"
               }
             }
           },
@@ -265,6 +253,32 @@
             }
           }
         ]
+      }
+    }
+  },
+  "$defs": {
+    "timing": {
+      "type": "object",
+      "required": [
+        "seconds_cold",
+        "seconds_median",
+        "seconds_iqr",
+        "repeats"
+      ],
+      "description": "Present when the task asked for timing; wall-clock seconds.",
+      "properties": {
+        "seconds_cold": {
+          "type": "number"
+        },
+        "seconds_median": {
+          "type": "number"
+        },
+        "seconds_iqr": {
+          "type": "number"
+        },
+        "repeats": {
+          "type": "integer"
+        }
       }
     }
   }

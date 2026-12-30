@@ -2,6 +2,7 @@
 
   compare     check a framework against the goldens
   benchmarks  generate, run or time the benchmark cases
+  pair        compare the speed of a framework in two environments
   validate    check the goldens against the schema and registry
   pins        print the install file of a reference profile
 
@@ -11,7 +12,7 @@ import importlib
 import importlib.metadata as md
 import sys
 
-COMMANDS = ("compare", "benchmarks", "validate", "pins")
+COMMANDS = ("compare", "benchmarks", "pair", "validate", "pins")
 
 
 def main(argv=None):

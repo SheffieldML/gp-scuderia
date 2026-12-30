@@ -77,6 +77,23 @@ jobs:
         if: always()
         with: {name: "results-${{ matrix.framework }}-${{ matrix.mode }}", path: results}
 
+  noise:
+    # How small a difference in speed this kind of machine can show: GPy 1.16.0 paired with itself (CIP-0011).
+    # Every ratio away from 1 is noise. It never gates; an error or a disagreement between the runs does fail.
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r ci/pinned-gpy-1.16.0.txt threadpoolctl
+      - run: python scripts/benchmarks.py generate --out bench-data --tier pr
+      - run: python scripts/pair.py gpy --base "$(which python)" --subject "$(which python)" --data bench-data --rounds 11 --json noise.json | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: timing-noise, path: noise.json}
+
   report:
     needs: [frameworks]
     if: always()

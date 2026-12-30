@@ -30,11 +30,13 @@ def excerpt(text, head=1500, tail=300):
     return "%s\n... [%d characters omitted] ...\n%s" % (text[:head], len(text) - head - tail, text[-tail:])
 
 
-def launch(fw, runner, tasks, extra, threads=None):
+def launch(fw, runner, tasks, extra, threads=None, python=None, runtime=None):
     """Run tasks through the process-level contract (task file in, result file out).
 
     A crash of the whole process triggers one isolated retry per task, so one bad golden
     cannot hide the others; a task that still crashes is reported as an error.
+    `python` is the interpreter for a Python runner (default: this one). `runtime`, a dict, receives what the
+    runner reports about its own process.
     """
     import os, subprocess, tempfile
     tmp = pathlib.Path(tempfile.mkdtemp())
@@ -61,12 +63,15 @@ def launch(fw, runner, tasks, extra, threads=None):
             cmd = tool + [str(root / runner["script"])]
             env.update(GPSCUDERIA_TASK=str(task), GPSCUDERIA_OUT=str(out))
         else:
-            cmd = [sys.executable, "-m", "gp_scuderia.run", "--entry", runner["entry"],
+            cmd = [python or sys.executable, "-m", "gp_scuderia.run", "--entry", runner["entry"],
                    "--task", str(task), "--out", str(out)]
         p = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         if p.returncode != 0 or not out.exists():
             return None, "runner crashed (rc=%s): %s" % (p.returncode, excerpt(p.stderr))
-        return json.loads(out.read_text()), None
+        got = json.loads(out.read_text())
+        if runtime is not None:
+            runtime.update(got.get("runtime") or {})
+        return got, None
 
     raw, why = once(tasks, "batch")
     if raw is None:
