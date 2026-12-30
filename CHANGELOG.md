@@ -9,7 +9,7 @@ No change to goldens, reference profiles or tolerances.
 - `compare --against` with a profile that is not declared is an error, and lists the declared ones. It used to skip every golden and exit 0.
 - `compare` exits 1 when it compares no golden, whether they were skipped or refused. A run that exited 0 in this way now fails.
 
-## 0.1.0
+## 0.1.0 (2026-12-29)
 
 First release. The wire format is at `schema_version` `0.1`.
 
