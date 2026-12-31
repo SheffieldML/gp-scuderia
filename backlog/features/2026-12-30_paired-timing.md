@@ -29,7 +29,8 @@ performance gate (GPy `CIP-001F`) needs both, and decides on 2027-01-11 whether 
 - [x] GPML and GPmat runners time the gradient when asked for it, not the evaluation
 - [x] `pr` tier for `gplvm_timing`, and a coregionalized timing benchmark
 - [x] `pair` alternates, reports an interval, checks accuracy and has an opt-in limit
-- [ ] Noise measured on GitHub-hosted runners with a self-pair
+- [x] Noise measured on GitHub-hosted runners with a self-pair
+- [ ] Noise measured again with one thread, and repeated
 - [ ] Tolerance and machine chosen from that measurement
 - [ ] Released, so that GPy can pin it
 
@@ -42,3 +43,18 @@ performance gate (GPy `CIP-001F`) needs both, and decides on 2027-01-11 whether 
 ### 2026-12-30
 
 Built on a branch. The scheduled workflow gains a `noise` job, which can be started by hand.
+
+First noise run on a hosted runner (4 logical CPUs, all threads, 11 rounds, GPy 1.16.0 with itself). Ranges
+are over the cases of each kind.
+
+| Cases | Median ratio | Ratio in single rounds |
+|---|---|---|
+| Exact | 1.00 to 1.02 | 0.92 to 1.06 |
+| GP-LVM | 0.99 to 1.04 | 0.90 to 1.59 |
+| Coregionalized | 0.95 to 0.99 | 0.60 to 1.34 |
+| Laplace | 0.88 to 1.00 | 0.45 to 6.43 |
+| Sparse | 0.75 to 1.45 | 0.24 to 4.59 |
+
+No useful limit is possible for sparse and Laplace cases at this setting. They were also slow for their
+size. NumPy and SciPy each load an OpenBLAS with four threads, so the two may compete for the CPUs. The
+`noise` job now runs with one thread as well, on the same machine, to test this.

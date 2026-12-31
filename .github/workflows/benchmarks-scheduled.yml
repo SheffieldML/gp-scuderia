@@ -60,6 +60,13 @@ jobs:
         with:
           packages: ${{ steps.rpkgs.outputs.refs }}
           cache-version: ${{ matrix.mode }}
+      - if: matrix.kind == 'julia'
+        uses: julia-actions/setup-julia@v2
+        with: {version: "1.11"}
+      - if: matrix.kind == 'julia'
+        run: |
+          pip install numpy pyyaml jsonschema
+          julia --project=julia julia/install.jl ${{ matrix.install }}
       - if: matrix.kind == 'octave'
         run: |
           pip install numpy pyyaml jsonschema
@@ -80,6 +87,7 @@ jobs:
   noise:
     # How small a difference in speed this kind of machine can show: GPy 1.16.0 paired with itself (CIP-0011).
     # Every ratio away from 1 is noise. It never gates; an error or a disagreement between the runs does fail.
+    # Both thread settings run on the same machine: if only `all` is noisy, the cause is threads, not the machine.
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -88,11 +96,19 @@ jobs:
         with: {python-version: "3.11"}
       - run: pip install -r ci/pinned-gpy-1.16.0.txt threadpoolctl
       - run: python scripts/benchmarks.py generate --out bench-data --tier pr
-      - run: python scripts/pair.py gpy --base "$(which python)" --subject "$(which python)" --data bench-data --rounds 11 --json noise.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Self-pair with one thread and with all threads
         shell: bash
+        run: |
+          for threads in 1 all; do
+            echo "### Timing noise, threads: $threads" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            python scripts/pair.py gpy --base "$(which python)" --subject "$(which python)" --data bench-data \
+              --rounds 11 --threads $threads --json noise/threads-$threads.json | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: timing-noise, path: noise.json}
+        with: {name: timing-noise, path: noise}
 
   report:
     needs: [frameworks]
