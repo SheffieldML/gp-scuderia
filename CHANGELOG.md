@@ -11,6 +11,7 @@ No change to goldens, reference profiles or tolerances.
 - `pair` compares the speed of a framework in two environments. It alternates between them, reports the ratio with an interval, and checks that both compute the same numbers. `--fail-over` makes it a gate.
 - `benchmarks time` also times the gradient in `timing_exact`, `timing_sparse` and `gplvm_timing`, for frameworks that declare it. Results gain `timing_by_operation` and the BLAS of the runner's own process.
 - `gplvm_timing` has a `pr` tier, and `timing_coregionalized` is new.
+- The GPy adapter computes a Bayesian GP-LVM once when it builds the model. It used to do so two or three times, depending on the GPy version, which made GPy 1.20 look slower than 1.16. Values are unchanged. `gplvm_timing` results for GPy are faster, so do not compare them with earlier ones.
 
 ## 0.1.0 (2026-12-29)
 

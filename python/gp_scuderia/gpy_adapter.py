@@ -208,17 +208,16 @@ def _latent_from_wire(doc):
     lat = doc["latent"]
     Z = np.array(doc["inducing_inputs"], float)
     kern = _fallback_loader._kern_from_wire(doc["kernel"], lat["dim"])
-    m = GPy.models.BayesianGPLVM(np.array(doc["data"]["Y"], float), lat["dim"],
-                                 X=np.array(lat["mean"], float), X_variance=np.array(lat["variance"], float),
-                                 kernel=kern, Z=Z, num_inducing=len(Z))
-    m.Gaussian_noise.variance = doc["likelihood"]["variance"]
     # The collapsed bound uses the same 1e-6 Kuu jitter as the sparse regression reference (_vardtc_inference);
-    # GPy's minibatch inference defaults to 1e-8, which would put the two 1.7e-3 apart at S -> 0.
-    m.inference_method.const_jitter = 1e-6
-    # GPy leaves updates switched off after construction, so gradients (not values) are those of
-    # the constructor's state until it is switched on; refresh so every gradient is current.
-    m.update_model(True)
-    return m
+    # GPy's default is 1e-8, which would put the two 1.7e-3 apart at S -> 0.
+    inference = _LIF.VarDTC(limit=3)   # GPy's own choice for this model
+    inference.const_jitter = 1e-6
+    # Everything goes to the constructor, which computes the bound and its gradients once. Setting a parameter
+    # afterwards costs an update that depends on the GPy version, and GPy loses it if updates are off.
+    return GPy.models.BayesianGPLVM(np.array(doc["data"]["Y"], float), lat["dim"],
+                                    X=np.array(lat["mean"], float), X_variance=np.array(lat["variance"], float),
+                                    kernel=kern, Z=Z, num_inducing=len(Z), inference_method=inference,
+                                    likelihood=GPy.likelihoods.Gaussian(variance=doc["likelihood"]["variance"]))
 
 
 def _kl(doc):
