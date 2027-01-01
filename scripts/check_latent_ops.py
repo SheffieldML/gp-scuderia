@@ -5,6 +5,8 @@
    (a check that does not use GPy's own psi code), and with K(mu, Z) as S -> 0.
 3. bound_without_kl at S -> 0 equals the sparse dtcvar log likelihood at inputs mu.
 4. An adapter without the operation yields a refusal, and bound/psi must be requested alone.
+5. The GPy adapter builds the model with one inference, so timings count no discarded update, and with
+   the document's noise variance.
 """
 import json, pathlib, sys
 import numpy as np, yaml, jsonschema
@@ -32,6 +34,16 @@ for v, ops in ((1, None), (2, ["gradient"]), (3, ["bound"]), (3, ["psi"])):
         t["operations"] = ops
     jsonschema.validate({"schema": "gp-scuderia-task/%d" % v, "tasks": [t]}, task_s)
 check("task files /1 /2 /3 validate", True)
+
+calls, inference = [], A._LIF.VarDTC.inference
+A._LIF.VarDTC.inference = lambda *a, **kw: (calls.append(1), inference(*a, **kw))[1]
+try:
+    model = A._latent_from_wire(doc)
+finally:
+    A._LIF.VarDTC.inference = inference
+check("the GPy adapter builds the model with one inference (%d)" % len(calls), len(calls) == 1)
+check("the model has the document's noise variance",
+      float(model.likelihood.variance[0]) == doc["likelihood"]["variance"])
 
 out = {}
 for op in ("bound", "psi"):
